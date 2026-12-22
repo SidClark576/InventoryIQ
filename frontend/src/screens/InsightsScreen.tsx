@@ -91,18 +91,23 @@ export function InsightsScreen() {
         title="Insights"
         description={`Stock health and trends from the last ${HISTORY_DAYS} days.`}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={history.status === "loading" || itemsCard.status === "loading"}
-            onClick={() => {
-              void reloadItems();
-              retryHistory();
-            }}
-          >
-            <ArrowClockwiseIcon />
-            Refresh
-          </Button>
+          <>
+            <Button type="button" variant="outline" nativeButton={false} render={<Link to="/today" />}>
+              Today
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={history.status === "loading" || itemsCard.status === "loading"}
+              onClick={() => {
+                void reloadItems();
+                retryHistory();
+              }}
+            >
+              <ArrowClockwiseIcon />
+              Refresh
+            </Button>
+          </>
         }
       />
 

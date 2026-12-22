@@ -6,6 +6,7 @@ import { lookupBarcode, type InventoryItem } from "@/api";
 import { useOrgShell } from "@/app/AppLayout";
 import { useInventory } from "@/app/inventory-store";
 import { useSheetParams } from "@/app/use-sheet-params";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { BarcodeScanDialog } from "@/components/barcode-scan-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ItemSheetHost } from "@/components/item-sheet/ItemSheetHost";
@@ -359,6 +360,12 @@ export function StockScreen() {
         onConfirm={stopCounting}
       />
       <ItemSheetHost />
+      <CountBack counting={counting} onBack={toggleCounting} />
     </>
   );
+}
+
+function CountBack({ counting, onBack }: { counting: boolean; onBack: () => void }) {
+  useOverlayHistory(counting, onBack);
+  return null;
 }
