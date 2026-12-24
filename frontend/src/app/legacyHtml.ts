@@ -29,6 +29,18 @@ export const RENAMED_ROUTES = {
   "/org": "/team",
 } as const;
 
+/** Pages the invite and reset emails link to. AndroidManifest.xml lists the same paths. */
+const EMAIL_LINK_ROUTES = new Set(["/accept", "/reset-password"]);
+
+/** The in-app route for an email link opened in the Android app, or null for any other address. */
+export function emailLinkRoute(link: string): string | null {
+  if (!URL.canParse(link)) return null;
+  const url = new URL(link);
+  if (url.origin !== "https://app.panindo.app") return null;
+  const route = legacyRouteForPath(url.pathname) ?? url.pathname;
+  return EMAIL_LINK_ROUTES.has(route) ? route + url.search : null;
+}
+
 /**
  * Map a browser pathname like `/accept.html` to `/accept`.
  * `/index.html` goes to `/`. Returns null when the path is not a legacy HTML page.

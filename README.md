@@ -23,6 +23,17 @@ Playwright (needs `.env.test` — copy [`.env.example`](.env.example)):
 npx playwright test
 ```
 
+## Android app
+
+[`android/`](android) wraps the same web build with Capacitor (`app.panindo`). Native code the web app calls lives in `frontend/src/native.ts`. Needs JDK 21 and the Android SDK (platform 37, build tools 37.0.0).
+
+```bash
+npm run build && npx cap sync android    # run after every frontend change
+cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
+```
+
+The app talks to the live API unless `VITE_API_BASE` is set for the build. Two things wait on the Play Console: a release signing key, and `frontend/public/.well-known/assetlinks.json` with the Play signing fingerprint. Until that file is live, invite and reset emails open the browser.
+
 ## AWS
 
 Use profile `inventoryiq` (assumes `OrganizationAccountAccessRole` in `023202272390`). Cursor MCP is pointed at that profile in [`.cursor/mcp.json`](.cursor/mcp.json).

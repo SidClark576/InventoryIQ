@@ -12,12 +12,47 @@ export const SESSION_KEYS = {
   inviteToken: 'iq_inviteToken',
 } as const;
 
+/** What the Android app keeps after it closes. Invite, edit and preview keys stay per launch. */
+const SAVED_KEYS = [
+  SESSION_KEYS.sessionToken,
+  SESSION_KEYS.userEmail,
+  SESSION_KEYS.currentOrg,
+  SESSION_KEYS.currentOrgName,
+  SESSION_KEYS.currentRole,
+  SESSION_KEYS.currentCurrency,
+];
+
+let changed: () => void = () => {};
+
+export function onSessionChange(listener: () => void): void {
+  changed = listener;
+}
+
+/** The saved keys as JSON, or null when signed out. */
+export function readSession(): string | null {
+  if (!getSessionToken()) return null;
+  return JSON.stringify(Object.fromEntries(SAVED_KEYS.map((key) => [key, sessionStorage.getItem(key) ?? ''])));
+}
+
+export function restoreSession(json: string): void {
+  const saved = JSON.parse(json) as Record<string, unknown>;
+  for (const key of SAVED_KEYS) {
+    const value = saved[key];
+    if (typeof value === 'string' && value) sessionStorage.setItem(key, value);
+  }
+}
+
+function put(key: string, value: string): void {
+  sessionStorage.setItem(key, value);
+  changed();
+}
+
 export function getSessionToken(): string {
   return sessionStorage.getItem(SESSION_KEYS.sessionToken) || '';
 }
 
 export function setSessionToken(token: string): void {
-  sessionStorage.setItem(SESSION_KEYS.sessionToken, token);
+  put(SESSION_KEYS.sessionToken, token);
 }
 
 export function getUserEmail(): string {
@@ -25,7 +60,7 @@ export function getUserEmail(): string {
 }
 
 export function setUserEmail(email: string): void {
-  sessionStorage.setItem(SESSION_KEYS.userEmail, email);
+  put(SESSION_KEYS.userEmail, email);
 }
 
 export function getCurrentOrg(): string {
@@ -33,7 +68,7 @@ export function getCurrentOrg(): string {
 }
 
 export function setCurrentOrg(orgID: string): void {
-  sessionStorage.setItem(SESSION_KEYS.currentOrg, orgID);
+  put(SESSION_KEYS.currentOrg, orgID);
 }
 
 export function getCurrentOrgName(): string {
@@ -41,7 +76,7 @@ export function getCurrentOrgName(): string {
 }
 
 export function setCurrentOrgName(name: string): void {
-  sessionStorage.setItem(SESSION_KEYS.currentOrgName, name);
+  put(SESSION_KEYS.currentOrgName, name);
 }
 
 export function getCurrentRole(): string {
@@ -49,7 +84,7 @@ export function getCurrentRole(): string {
 }
 
 export function setCurrentRole(role: string): void {
-  sessionStorage.setItem(SESSION_KEYS.currentRole, role);
+  put(SESSION_KEYS.currentRole, role);
 }
 
 export function getCurrentCurrency(): string {
@@ -57,8 +92,7 @@ export function getCurrentCurrency(): string {
 }
 
 export function setCurrentCurrency(currency: string): void {
-  if (currency) sessionStorage.setItem(SESSION_KEYS.currentCurrency, currency);
-  else sessionStorage.removeItem(SESSION_KEYS.currentCurrency);
+  put(SESSION_KEYS.currentCurrency, currency);
 }
 
 export function getEditItem(): string | null {
@@ -95,4 +129,5 @@ export function clearInviteToken(): void {
 
 export function clearSession(): void {
   sessionStorage.clear();
+  changed();
 }

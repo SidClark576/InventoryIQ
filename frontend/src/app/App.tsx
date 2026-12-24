@@ -1,12 +1,13 @@
 import { Navigate, Route, BrowserRouter, Routes, useLocation, useNavigate } from "react-router";
 import { AppLayout } from "@/app/AppLayout";
-import { legacyRouteForPath, RENAMED_ROUTES } from "@/app/legacyHtml";
+import { emailLinkRoute, legacyRouteForPath, RENAMED_ROUTES } from "@/app/legacyHtml";
 import { HOME_ROUTE } from "@/app/routes";
 import { isLocalPreview, SESSION_EXPIRED_EVENT } from "@/api";
+import { isNativeApp } from "@/native-app";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
-import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 
 // Each screen is its own chunk, so sign-in does not download the stock screen.
 const AcceptScreen = lazy(() => import("@/screens/AcceptScreen").then((m) => ({ default: m.AcceptScreen })));
@@ -120,6 +121,22 @@ function SessionExpiredRedirect() {
   return null;
 }
 
+/** Android app: an invite or reset link tapped in an email opens here instead of the browser. */
+function EmailLinks() {
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // One listener for the app's life: re-adding it on each navigation loses the link that started the app.
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    void import("@/native").then((native) => native.onLinkOpened((link) => {
+      const route = emailLinkRoute(link);
+      if (route) void navigateRef.current(route);
+    }));
+  }, []);
+  return null;
+}
+
 function HomeRedirect() {
   applyLocalPreview();
   return <Navigate to={getUserEmail() ? HOME_ROUTE : "/login"} replace />;
@@ -157,7 +174,7 @@ function AppRoutes() {
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
-      <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/reset-password" element={<ResetPasswordScreen key={location.search} />} />
       <Route path="/accept" element={<AcceptScreen />} />
       <Route path="/onboarding" element={<OnboardingRoute />} />
       <Route element={<RequireAuth />}>
@@ -189,6 +206,7 @@ export function App() {
       {/* Sync navigations, so the nav cross-fade (AppLayout useNavClick) can flushSync the new page inside startViewTransition. */}
       <BrowserRouter useTransitions={false}>
         <SessionExpiredRedirect />
+        <EmailLinks />
         <ErrorBoundary>
           {/* Signed-out screens only; the app layout has its own skeleton fallback around its Outlet. */}
           <Suspense fallback={null}>

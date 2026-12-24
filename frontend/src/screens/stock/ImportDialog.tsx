@@ -14,6 +14,7 @@ import {
 import { parseCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/errors";
+import { isNativeApp } from "@/native-app";
 
 type RowError = { row?: unknown; field?: unknown; message?: unknown };
 
@@ -34,6 +35,17 @@ function asErrors(value: unknown): RowError[] {
 /** 403/404 mean the import routes are not deployed for this API stage. */
 export function isUnavailable(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 403 || err.status === 404);
+}
+
+/** Android's WebView ignores download links, so the app hands the file to the share sheet. */
+async function shareTemplate() {
+  try {
+    const response = await fetch("/import-template.csv");
+    const native = await import("@/native");
+    await native.shareTextFile("import-template.csv", await response.text());
+  } catch (err: unknown) {
+    toast.error("Couldn't share the template", { description: errorText(err, "Try again.") });
+  }
 }
 
 type ImportDialogProps = {
@@ -164,7 +176,16 @@ export function ImportDialog({ open, onOpenChange, onUnavailable }: ImportDialog
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
-          <a href="/import-template.csv" download className={cn(TEXT_LINK_CLASS, "inline-flex items-center gap-2 self-start text-sm")}>
+          <a
+            href="/import-template.csv"
+            download
+            onClick={(event) => {
+              if (!isNativeApp()) return;
+              event.preventDefault();
+              void shareTemplate();
+            }}
+            className={cn(TEXT_LINK_CLASS, "inline-flex items-center gap-2 self-start text-sm")}
+          >
             <DownloadSimpleIcon />
             Download template
           </a>

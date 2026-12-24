@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorText } from "@/lib/errors";
+import { isNativeApp } from "@/native-app";
 
 type BarcodeHit = { codeResult?: { code?: string } };
 
@@ -77,6 +78,8 @@ export function BarcodeScanDialog({ open, onOpenChange, description, onCode }: B
   const busy = useRef(false);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   function stopCamera() {
     if (!running.current) return;
@@ -114,6 +117,23 @@ export function BarcodeScanDialog({ open, onOpenChange, description, onCode }: B
     setFallback(false);
     setManualCode("");
     setStatus("Starting camera…");
+    if (isNativeApp()) {
+      void import("@/native")
+        .then((native) => native.scanBarcode())
+        .then((code) => {
+          if (!alive) return;
+          if (code) void handleCode(code);
+          else onOpenChangeRef.current(false);
+        })
+        .catch((err: unknown) => {
+          if (!alive) return;
+          setFallback(true);
+          setStatus(errorText(err, "Couldn't open the scanner. Type the code instead."));
+        });
+      return () => {
+        alive = false;
+      };
+    }
     void loadQuagga()
       .then(() => {
         const quagga = getQuagga();
@@ -220,16 +240,21 @@ export function BarcodeScanDialog({ open, onOpenChange, description, onCode }: B
               />
               <Button type="submit">Look up</Button>
             </div>
-            <Label htmlFor="inv-scan-file" className="text-xs font-normal text-muted-foreground">
-              Or upload a photo of the barcode
-            </Label>
-            <Input
-              id="inv-scan-file"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(event) => scanImage(event.target.files?.[0])}
-            />
+            {/* The photo reader is the web scanner, which the Android app does not load. */}
+            {isNativeApp() ? null : (
+              <>
+                <Label htmlFor="inv-scan-file" className="text-xs font-normal text-muted-foreground">
+                  Or upload a photo of the barcode
+                </Label>
+                <Input
+                  id="inv-scan-file"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(event) => scanImage(event.target.files?.[0])}
+                />
+              </>
+            )}
           </form>
         ) : (
           <div className="relative h-64 overflow-hidden rounded-2xl bg-black">
