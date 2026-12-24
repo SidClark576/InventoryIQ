@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -67,6 +68,7 @@ type BarcodeScanDialogProps = {
 };
 
 export function BarcodeScanDialog({ open, onOpenChange, description, onCode }: BarcodeScanDialogProps) {
+  useOverlayHistory(open, () => onOpenChange(false));
   const [fallback, setFallback] = useState(false);
   const [status, setStatus] = useState("");
   const [manualCode, setManualCode] = useState("");

@@ -3,6 +3,7 @@ import { TrashIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { deleteCategory } from "@/api";
 import { useInventory } from "@/app/inventory-store";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,7 @@ export function CategoriesDialog({ open, onOpenChange }: CategoriesDialogProps) 
   const { categories, items, loadCategories, reloadItems } = useInventory();
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useOverlayHistory(open, () => onOpenChange(false));
 
   useEffect(() => {
     if (open) void loadCategories();

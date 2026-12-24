@@ -12,6 +12,9 @@ import {
 import { flushSync } from "react-dom";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
+  BarcodeIcon,
+  ChartLineUpIcon,
+  DotsThreeIcon,
   HouseSimpleIcon,
   PackageIcon,
   PulseIcon,
@@ -28,7 +31,9 @@ import {
 } from "@/api";
 import { InventoryProvider, useInventory } from "@/app/inventory-store";
 import { canEditRole } from "@/lib/org-shell";
-import { AccountMenu } from "@/components/account-menu";
+import { AccountActions, AccountMenu } from "@/components/account-menu";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import { dropOverlayHistoryFlag, useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -239,7 +244,15 @@ export function AppLayout() {
               </div>
             </main>
           </div>
-          <TabBar showTeam={orgs.length > 0} />
+          <TabBar
+            showTeam={orgs.length > 0}
+            email={email}
+            loggingOut={loggingOut}
+            onLogout={() => void logout()}
+            orgs={orgs}
+            switching={switching}
+            onSwitch={(id) => void changeOrg(id)}
+          />
         </div>
       </InventoryProvider>
     </OrgShellContext.Provider>
@@ -383,51 +396,158 @@ function SideNav({ showTeam }: { showTeam: boolean }) {
   );
 }
 
-function TabBar({ showTeam }: { showTeam: boolean }) {
+function TabBar({
+  showTeam,
+  email,
+  loggingOut,
+  onLogout,
+  orgs,
+  switching,
+  onSwitch,
+}: {
+  showTeam: boolean;
+  email: string;
+  loggingOut: boolean;
+  onLogout: () => void;
+  orgs: OrgRecord[];
+  switching: boolean;
+  onSwitch: (orgID: string) => void;
+}) {
   const restock = useRestockCount();
-  const items = visibleNav(showTeam);
   const onNavClick = useNavClick();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
+  useOverlayHistory(moreOpen, () => setMoreOpen(false));
+  const tabs = [
+    { to: "/today", label: "Today", icon: HouseSimpleIcon },
+    { to: "/stock", label: "Stock", icon: PackageIcon },
+  ] as const;
+  const tabClass = (active: boolean) =>
+    cn(
+      "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:bg-muted",
+      active ? "text-foreground" : "text-muted-foreground",
+    );
+  const iconWrap = (active: boolean) =>
+    cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", active && "bg-primary/12");
+
   return (
-    <nav
-      aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 [view-transition-name:app-tabbar] border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
-    >
-      <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
-        {items.map((item) => (
-          <li key={item.to}>
+    <>
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-40 [view-transition-name:app-tabbar] border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      >
+        <ul className="grid grid-cols-5">
+          {tabs.map((item) => (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                onClick={(event) => onNavClick(event, item.to)}
+                className={({ isActive }) => tabClass(isActive)}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className={iconWrap(isActive)}>
+                      <item.icon className="size-5" weight={isActive ? "fill" : "regular"} />
+                    </span>
+                    {item.label}
+                    {item.to === "/today" && restock > 0 ? (
+                      <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-background tabular-nums">
+                        {restock}
+                        <span className="sr-only"> to restock</span>
+                      </span>
+                    ) : null}
+                  </>
+                )}
+              </NavLink>
+            </li>
+          ))}
+          <li>
+            <button type="button" className={tabClass(false)} onClick={() => void navigate("/stock?scan=1")}>
+              <span className={iconWrap(false)}>
+                <BarcodeIcon className="size-5" />
+              </span>
+              Scan
+            </button>
+          </li>
+          <li>
             <NavLink
-              to={item.to}
-              onClick={(event) => onNavClick(event, item.to)}
-              className={({ isActive }) =>
-                cn(
-                  "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:bg-muted",
-                  isActive ? "text-foreground" : "text-muted-foreground",
-                )
-              }
+              to="/activity"
+              onClick={(event) => onNavClick(event, "/activity")}
+              className={({ isActive }) => tabClass(isActive)}
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={cn(
-                      "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-                      isActive && "bg-primary/12",
-                    )}
-                  >
-                    <item.icon className="size-5" weight={isActive ? "fill" : "regular"} />
+                  <span className={iconWrap(isActive)}>
+                    <PulseIcon className="size-5" weight={isActive ? "fill" : "regular"} />
                   </span>
-                  {item.label}
-                  {item.to === "/today" && restock > 0 ? (
-                    <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-background tabular-nums">
-                      {restock}
-                      <span className="sr-only"> to restock</span>
-                    </span>
-                  ) : null}
+                  Activity
                 </>
               )}
             </NavLink>
           </li>
-        ))}
-      </ul>
-    </nav>
+          <li>
+            <button
+              type="button"
+              className={tabClass(moreOpen || pathname === "/team" || pathname === "/insights")}
+              aria-expanded={moreOpen}
+              aria-haspopup="dialog"
+              onClick={() => setMoreOpen(true)}
+            >
+              <span className={iconWrap(moreOpen || pathname === "/team" || pathname === "/insights")}>
+                <DotsThreeIcon className="size-5" weight="bold" />
+              </span>
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
+      <Drawer open={moreOpen} onOpenChange={setMoreOpen}>
+        <DrawerContent>
+          <div className="flex flex-col gap-4 px-4 pb-6">
+            <DrawerTitle>More</DrawerTitle>
+            <nav aria-label="More" className="flex flex-col gap-1">
+              {showTeam ? (
+                <NavLink
+                  to="/team"
+                  onClick={(event) => {
+                    dropOverlayHistoryFlag();
+                    setMoreOpen(false);
+                    onNavClick(event, "/team");
+                  }}
+                  className="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  <UsersThreeIcon className="size-5" />
+                  Team
+                </NavLink>
+              ) : null}
+              <NavLink
+                to="/insights"
+                onClick={(event) => {
+                  dropOverlayHistoryFlag();
+                  setMoreOpen(false);
+                  onNavClick(event, "/insights");
+                }}
+                className="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                <ChartLineUpIcon className="size-5" />
+                Insights
+              </NavLink>
+            </nav>
+            <AccountActions
+              email={email}
+              loggingOut={loggingOut}
+              onLogout={onLogout}
+              orgPicker={{
+                orgs,
+                current: getCurrentOrg(),
+                switching,
+                onSwitch,
+              }}
+            />
+          </div>
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }

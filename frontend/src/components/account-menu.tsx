@@ -1,5 +1,8 @@
-import { BuildingsIcon, CaretUpDownIcon, SignOutIcon } from "@phosphor-icons/react";
+import { useState } from "react";
+import { BuildingsIcon, CaretUpDownIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon } from "@phosphor-icons/react";
+import { useTheme } from "next-themes";
 import type { OrgRecord } from "@/api";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { ThemeRadioGroup } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +39,72 @@ function initialOf(email: string): string {
   return (email.trim()[0] ?? "?").toUpperCase();
 }
 
+const THEME_OPTIONS = [
+  { value: "light", label: "Light", Icon: SunIcon },
+  { value: "dark", label: "Dark", Icon: MoonIcon },
+  { value: "system", label: "System", Icon: DesktopIcon },
+] as const;
+
+export function AccountActions({
+  email,
+  loggingOut,
+  onLogout,
+  orgPicker,
+}: {
+  email: string;
+  loggingOut: boolean;
+  onLogout: () => void;
+  orgPicker?: OrgPicker;
+}) {
+  const { theme = "system", setTheme } = useTheme();
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="truncate px-1 text-sm text-muted-foreground">{email || "Signed in"}</p>
+      {orgPicker && orgPicker.orgs.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="px-1 text-xs text-muted-foreground">Organization</p>
+          {orgPicker.orgs.map((org) => (
+            <Button
+              key={org.orgID}
+              type="button"
+              variant={org.orgID === orgPicker.current ? "secondary" : "ghost"}
+              className="h-11 justify-start"
+              disabled={orgPicker.switching}
+              onClick={() => {
+                if (org.orgID !== orgPicker.current) orgPicker.onSwitch(org.orgID);
+              }}
+            >
+              <BuildingsIcon />
+              <span className="truncate">{org.name || org.orgID}</span>
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1">
+        <p className="px-1 text-xs text-muted-foreground">Theme</p>
+        <div className="grid grid-cols-3 gap-1">
+          {THEME_OPTIONS.map(({ value, label, Icon }) => (
+            <Button
+              key={value}
+              type="button"
+              variant={theme === value ? "secondary" : "ghost"}
+              className="h-11"
+              onClick={() => setTheme(value)}
+            >
+              <Icon />
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Button type="button" variant="ghost" className="h-11 justify-start" disabled={loggingOut} onClick={onLogout}>
+        <SignOutIcon />
+        Log out
+      </Button>
+    </div>
+  );
+}
+
 export function AccountMenu({
   email,
   loggingOut,
@@ -44,8 +113,10 @@ export function AccountMenu({
   orgPicker,
 }: AccountMenuProps) {
   const sidebar = variant === "sidebar";
+  const [open, setOpen] = useState(false);
+  useOverlayHistory(open, () => setOpen(false));
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         render={
           <Button

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +32,9 @@ export function ConfirmDialog({
   destructive = true,
   onConfirm,
 }: ConfirmDialogProps) {
+  useOverlayHistory(open, () => {
+    if (!busy) onOpenChange(false);
+  });
   return (
     <Dialog
       open={open}

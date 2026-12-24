@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useInventory } from "@/app/inventory-store";
 import { useStockActions } from "@/app/use-stock-actions";
+import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +34,9 @@ export function CountReviewDialog({ open, onOpenChange, counted, total, changes,
   // Each saved row drops out of `changes`, so the save loop works from a snapshot taken at start.
   const [saving, setSaving] = useState<{ batch: readonly CountChange[]; done: number } | null>(null);
   const busy = saving !== null;
+  useOverlayHistory(open, () => {
+    if (!busy) onOpenChange(false);
+  });
   const shown = saving?.batch ?? changes;
   const net = shown.reduce((sum, change) => sum + (change.counted - change.expected) * priceOf(change.item), 0);
 
