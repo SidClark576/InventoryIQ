@@ -183,6 +183,19 @@ describe("createOutbox", () => {
     assert.equal(sent.length, 1);
   });
 
+  test("an undone change older than 7 days still goes out with its undo, because the server may have saved it", async () => {
+    let lost = true;
+    const { outbox, sent } = setup((entry) => (lost ? "offline" : { applied: entry.delta }));
+    const added = outbox.add(change(5));
+    await outbox.flush();
+    outbox.undo(added);
+    mock.timers.setTime(Date.now() + 8 * DAY);
+    lost = false;
+    await outbox.flush();
+    assert.deepEqual(sent.map((entry) => entry.delta), [5, 5, -5]);
+    assert.deepEqual(outbox.list(), []);
+  });
+
   test("someone else signing in on the phone never sends or sees these changes", async () => {
     const { outbox, sent, phone } = setup();
     outbox.add(change(-1));

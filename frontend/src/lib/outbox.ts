@@ -110,7 +110,10 @@ export function createOutbox({ store, send, user, onChange }: OutboxOptions) {
       );
       if (!next) return;
       let result: SendResult = { problem: TOO_OLD };
-      if (next.checked || Date.now() - Date.parse(next.at) <= MAX_AGE_MS) {
+      const old = Date.now() - Date.parse(next.at) > MAX_AGE_MS;
+      // Its undo is waiting: the server may have saved it, and sending both always ends where the user wanted.
+      const undone = changes.some((change) => change.undoes === next.key);
+      if (!old || next.checked || undone) {
         if (!next.attempted) set(changes.map((change) => (change === next ? { ...change, attempted: true } : change)));
         result = await send(next).catch((): SendResult => "later");
       }
@@ -122,7 +125,7 @@ export function createOutbox({ store, send, user, onChange }: OutboxOptions) {
         set(
           changes
             .filter((change) => change.key !== next.key)
-            .map((change) => (change.undoes === next.key ? { ...change, delta: -done } : change))
+            .map((change) => (change.undoes === next.key ? { ...change, delta: -done, checked: old || change.checked } : change))
             .filter((change) => change.delta !== 0),
         );
       } else {
