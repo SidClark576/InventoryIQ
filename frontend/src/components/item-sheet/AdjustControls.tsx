@@ -17,7 +17,7 @@ type AdjustControlsProps = {
 
 export function AdjustControls({ item, initialReason = null }: AdjustControlsProps) {
   const { setQuantityOptimistic } = useStockActions();
-  const { pendingIDs } = useInventory();
+  const { pendingIDs, offline } = useInventory();
   const [amount, setAmount] = useState("1");
   const [reason, setReason] = useState<Reason | null>(initialReason);
   const [error, setError] = useState("");
@@ -112,7 +112,7 @@ export function AdjustControls({ item, initialReason = null }: AdjustControlsPro
         {error}
       </p>
       <p className="-mt-2 min-h-4 text-xs text-muted-foreground" role="status">
-        {saving ? "Saving…" : ""}
+        {saving ? (offline ? "Saved on this phone. Sends when you're online." : "Saving…") : ""}
       </p>
     </section>
   );

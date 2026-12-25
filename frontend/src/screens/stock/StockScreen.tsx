@@ -38,8 +38,17 @@ import { useRowStepper } from "./use-row-stepper";
 
 type DialogName = "scan" | "categories" | "import" | "review" | "stop-count" | "report" | null;
 
+function AddItemButton({ onClick, counting, offline }: { onClick: () => void; counting: boolean; offline: boolean }) {
+  return (
+    <Button id="btn-add-new" type="button" onClick={onClick} disabled={counting || offline}>
+      <PlusIcon />
+      Add item
+    </Button>
+  );
+}
+
 export function StockScreen() {
-  const { items, itemsStatus, reloadItems } = useInventory();
+  const { items, itemsStatus, reloadItems, offline } = useInventory();
   const { canEdit, orgEpoch } = useOrgShell();
   const { openItem, openNew, itemHref } = useSheetParams();
   const view = useStockView();
@@ -201,10 +210,7 @@ export function StockScreen() {
           description={counting ? "Count each shelf and type what you see. Blank means not counted." : undefined}
           actions={
             canEdit ? (
-              <Button id="btn-add-new" type="button" onClick={openNew} disabled={counting}>
-                <PlusIcon />
-                Add item
-              </Button>
+              <AddItemButton onClick={openNew} counting={counting} offline={offline} />
             ) : undefined
           }
         />
@@ -228,6 +234,7 @@ export function StockScreen() {
           onPrint={() => openReport(items)}
           onTrash={() => view.setTrash(true)}
           canEdit={canEdit}
+          offline={offline}
         />
 
         {filtered && !loading && items.length > 0 ? (
@@ -256,6 +263,7 @@ export function StockScreen() {
             <EmptyShelf
               canEdit={canEdit}
               importAvailable={importAvailable}
+              offline={offline}
               onAdd={openNew}
               onScan={() => setDialog("scan")}
               onImport={() => setDialog("import")}
@@ -300,6 +308,7 @@ export function StockScreen() {
           <SelectionBar
             count={selectedItems.length}
             canEdit={canEdit}
+            offline={offline}
             onExport={() => openReport(selectedItems, true)}
             onDelete={bulkDelete.ask}
             onClear={() => setSelected(new Set())}

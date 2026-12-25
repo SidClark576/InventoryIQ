@@ -56,6 +56,27 @@ test.describe('Navigation', () => {
     else await expect(team).toHaveCount(0)
   })
 
+  test('on the website no signal hides Team, shows no offline banner and keeps Add item on', async ({ authenticatedPage: page }) => {
+    await page.goto('/team')
+    const team = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Team' })
+    await expect(team).toBeVisible({ timeout: 15000 })
+    await page.route('**/proxy/orgs', (route) => route.abort('internetdisconnected'))
+    await page.route('**/proxy/items', (route) => route.abort('internetdisconnected'))
+    await page.route('**/proxy/orgs/*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} })
+        : route.continue())
+    await page.getByLabel('Store name').fill('Renamed store')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(team).toHaveCount(0)
+
+    await page.goto('/stock')
+    await expect(page.getByText("Can't reach Panindo")).toBeVisible({ timeout: 15000 })
+    await expect(team).toHaveCount(0)
+    await expect(page.locator('[role=status]', { hasText: 'Offline.' })).toHaveCount(0)
+    await expect(page.locator('#btn-add-new')).toBeEnabled()
+  })
+
   test('phone tab bar shows Today, Stock, Scan, Activity, More', async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 390, height: 800 })
     await page.goto('/today')

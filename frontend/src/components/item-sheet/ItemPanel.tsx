@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TrashIcon } from "@phosphor-icons/react";
 import type { InventoryItem } from "@/api";
 import { useOrgShell } from "@/app/AppLayout";
+import { useInventory } from "@/app/inventory-store";
 import { useStockActions } from "@/app/use-stock-actions";
 import { LevelGauge } from "@/components/charts/level-gauge";
 import { ExpiryBadge, StatusBadge } from "@/components/status-badge";
@@ -21,6 +22,7 @@ type ItemPanelProps = {
 
 export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
   const { deleteItems } = useStockActions();
+  const { offline } = useInventory();
   const { canEdit } = useOrgShell();
   const [deleting, setDeleting] = useState(false);
   const quantity = quantityOf(item);
@@ -96,7 +98,7 @@ export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
               type="button"
               variant="destructive"
               className="self-start"
-              disabled={deleting}
+              disabled={deleting || offline}
               onClick={() => void remove()}
             >
               <TrashIcon />

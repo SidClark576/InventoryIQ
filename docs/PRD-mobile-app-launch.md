@@ -123,7 +123,7 @@ Rebrand InventoryIQ as **Panindo** and launch it on **Android (Google Play)** fi
 - Counts sync as an exact number, with the conflict prompt described above. Only Editors and above can count. Counts appear in the activity log as their own type ("Count: 40, was 38").
 - Each queued change applies exactly once, even after retries or a crash.
 - Creating, editing, or deleting items requires a connection in v1, and those controls show as disabled while offline.
-- The queue is stored in native SQLite, not web storage, because iOS can erase web-view localStorage and IndexedDB under storage pressure.
+- The queue is stored natively, not in web storage, because iOS can erase web-view localStorage and IndexedDB under storage pressure. Android uses the secure storage plugin already in the app (encrypted, written in one step) instead of SQLite.
 - Each queued change is tagged with its org. Switching orgs offline never mixes queues.
 - A change older than 7 days that hasn't synced moves to "Needs attention" instead of being sent automatically.
 - The device time is kept as "counted at" for the record. Server time decides ordering and conflicts, so a wrong phone clock can't corrupt history.

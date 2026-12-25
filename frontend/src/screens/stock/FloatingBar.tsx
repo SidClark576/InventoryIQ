@@ -55,13 +55,14 @@ export function CountBar({ counted, total, onCancel, onReview }: CountBarProps) 
 type SelectionBarProps = {
   count: number;
   canEdit: boolean;
+  offline: boolean;
   onExport: () => void;
   onDelete: () => void;
   onClear: () => void;
 };
 
 /** Bulk actions for selected rows. Delete sits behind "…" so a thumb can't hit it by accident. */
-export function SelectionBar({ count, canEdit, onExport, onDelete, onClear }: SelectionBarProps) {
+export function SelectionBar({ count, canEdit, offline, onExport, onDelete, onClear }: SelectionBarProps) {
   return (
     <FloatingBar label="Selection">
       <span className="mr-auto text-sm font-medium tabular-nums">{count} selected</span>
@@ -77,7 +78,7 @@ export function SelectionBar({ count, canEdit, onExport, onDelete, onClear }: Se
             <DotsThreeIcon weight="bold" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top" className="w-44">
-            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+            <DropdownMenuItem variant="destructive" onClick={onDelete} disabled={offline}>
               <TrashIcon />
               Delete
             </DropdownMenuItem>
