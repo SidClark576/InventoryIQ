@@ -99,6 +99,10 @@ def _handle(event, context):
                 'error': f'Item was deleted {age_days} days ago and cannot be restored (window: {RESTORE_WINDOW_DAYS} days)'
             })
 
+        err = _org.over_item_limit(table, org_id)
+        if err:
+            return err
+
         timestamp = datetime.now(timezone.utc).isoformat()
         qty = int(existing.get('quantity', 0))
         # changeType 'update': main's Activity filters know only the five existing types

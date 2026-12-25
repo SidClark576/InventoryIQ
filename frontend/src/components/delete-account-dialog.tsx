@@ -179,6 +179,12 @@ export function DeleteAccountDialog({ open, onOpenChange, onOwnerChanged, onDele
         ) : toHandOver.length > 0 ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm">Other people use your store. Choose who owns it before you go.</p>
+            {toHandOver.some((org) => org.plan?.renews) ? (
+              <p className="text-sm">
+                <strong>Your subscription does not move to the new owner.</strong> Cancel it in Google Play, or Google keeps
+                charging you.
+              </p>
+            ) : null}
             {toHandOver.map((org) => (
               <NewOwner
                 key={org.orgID}
@@ -198,9 +204,16 @@ export function DeleteAccountDialog({ open, onOpenChange, onOwnerChanged, onDele
                   <strong>{nameOf(org)}</strong> is deleted, with all its items and activity.
                 </li>
               ))}
+              {toErase.some((org) => org.plan?.renews) ? (
+                <li>
+                  <strong>Your subscription does not stop by itself.</strong> Cancel it in Google Play, or Google keeps
+                  charging you.
+                </li>
+              ) : null}
               {toLeave.map((org) => (
                 <li key={org.orgID}>
                   You leave <strong>{nameOf(org)}</strong>. Its stock and activity stay, without your email.
+                  {org.plan?.renews ? " If you pay for its plan, cancel that in Google Play: this does not stop it." : null}
                 </li>
               ))}
             </ul>

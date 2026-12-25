@@ -34,6 +34,15 @@ cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug
 
 The app talks to the live API unless `VITE_API_BASE` is set for the build. Two things wait on the Play Console: a release signing key, and `frontend/public/.well-known/assetlinks.json` with the Play signing fingerprint. Until that file is live, invite and reset emails open the browser.
 
+Ads and subscriptions use Google's test ads until the release build gets the real IDs from AdMob:
+
+```bash
+VITE_ADMOB_AD_UNIT=ca-app-pub-XXXX/YYYY npm run build && npx cap sync android
+cd android && ./gradlew bundleRelease -PadmobAppId=ca-app-pub-XXXX~ZZZZ
+```
+
+Play Console needs two subscriptions, `panindo_pro` and `panindo_business`, each with a monthly and a yearly base plan.
+
 ## AWS
 
 Use profile `inventoryiq` (assumes `OrganizationAccountAccessRole` in `023202272390`). Cursor MCP is pointed at that profile in [`.cursor/mcp.json`](.cursor/mcp.json).

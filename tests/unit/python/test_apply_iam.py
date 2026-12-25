@@ -22,7 +22,7 @@ DLQ_TARGETS = ('DailyAlert', 'LowItemInsight', 'PurgeDeletedItems')
 TRACED = 'Proxy'
 # _org.py symbols -> the table they reach (a function importing _org needs only the tables of the helpers it calls)
 ORG_USES = {
-    'Organizations': ('_org._orgs', '_org.ORGS_TABLE', 'list_user_orgs'),
+    'Organizations': ('_org._orgs', '_org.ORGS_TABLE', 'list_user_orgs', 'over_item_limit'),
     'OrgMembers': ('_org._members', '_org.MEMBERS_TABLE', 'get_membership', 'require_member', 'list_user_orgs'),
     'OrgInvites': ('_org._invites', '_org.INVITES_TABLE'),
     'Users': ('_org._users', '_org.USERS_TABLE', 'user_exists'),
@@ -59,7 +59,7 @@ def _tables(name):
 
 def test_one_policy_per_deployed_function():
     assert sorted(p.stem for p in apply_iam.IAM_DIR.glob('*.json')) == FUNCTIONS
-    assert len(FUNCTIONS) == 18
+    assert len(FUNCTIONS) == 19
 
 
 def test_no_wildcard_or_forbidden_actions():
@@ -120,14 +120,14 @@ def test_batch_get_callers_are_granted_batch_get_item(name):
 
 def test_table_regex_sees_the_org_tables():
     assert {'Organizations', 'OrgMembers', 'OrgInvites'} <= _tables('OrgInvites')
-    assert _tables('AddItem') == {'InventoryIQ', 'InventoryTransactions', 'IdempotencyKeys', 'OrgMembers'}
+    assert _tables('AddItem') == {'InventoryIQ', 'InventoryTransactions', 'IdempotencyKeys', 'OrgMembers', 'Organizations'}
 
 
 def test_proxy_invokes_exactly_the_deployed_route_modules():
     invoke = [s for s in _policy('Proxy')['Statement'] if 'lambda:InvokeFunction' in _as_list(s['Action'])]
     fns = {r.rsplit(':', 1)[-1] for s in invoke for r in _as_list(s['Resource'])}
     assert fns == {m for _, _, m in _routes.ROUTES} - {'BulkImport'}
-    assert len(fns) == 13
+    assert len(fns) == 14
 
 
 # AC3-AC7 (moto) ----------------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def test_apply_deletes_dlq_triggers_creates_roles_and_switches(aws):
         doc = aws['iam'].get_role_policy(RoleName=f'panindo-{name}', PolicyName='least-privilege')['PolicyDocument']
         assert '${' not in json.dumps(doc)
     assert apply_iam.main(['--apply']) == 0  # idempotent re-run
-    assert len(_new_roles(aws)) == 18 and _mapped(aws) == ['CascadeDeleteUser']
+    assert len(_new_roles(aws)) == 19 and _mapped(aws) == ['CascadeDeleteUser']
 
 
 def test_only_touches_one_function(aws):

@@ -40,6 +40,23 @@ const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
  * Never calls GET /insights: that endpoint sends SNS/SQS messages on every request.
  */
 export function InsightsScreen() {
+  const { orgsReady, plan } = useOrgShell();
+  if (!orgsReady) return <Skeleton className="h-72 w-full" />;
+  if (plan?.id === "free") {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader title="Insights" description="Stock health, risk by category and reorder amounts." />
+        <p className="text-sm">Insights come with Pro and Business.</p>
+        <Link to="/plan" className={TEXT_LINK_CLASS}>
+          See plans
+        </Link>
+      </div>
+    );
+  }
+  return <Insights />;
+}
+
+function Insights() {
   const { orgEpoch } = useOrgShell();
   const { items, itemsStatus, itemsError, reloadItems } = useInventory();
   const [history, setHistory] = useState<History>({ status: "loading", rows: [], error: "" });

@@ -72,7 +72,7 @@ the Lambda) → item write + audit log write in one `TransactWriteItems`.
 
 **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`, checked with
 `has_role(have, need)`. Exactly one owner per org. Seat cap via
-`ORG_SEAT_CAP` (default 5). Role is looked up live per request
+the store's plan (`PLANS` in `_org.py`; switched on by `PLANS_ON=1`). Role is looked up live per request
 (`_org.get_membership`), never cached in the token, so removal is instant.
 
 **Backend Lambda catalog:** see `AGENTS.md` §2 for the full annotated list

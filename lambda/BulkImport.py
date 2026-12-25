@@ -283,6 +283,11 @@ def _handle_sync_import(event, headers, user_id, org_id=''):
             else:
                 valid_rows.append(item)
 
+        # Blocked before anything is written, so a file is never half imported
+        err = _org.over_item_limit(dynamodb.Table(TABLE), org_id, len(valid_rows))
+        if err:
+            return err
+
         # Write valid rows in chunks
         timestamp = datetime.now(timezone.utc).isoformat()
         inserted = 0

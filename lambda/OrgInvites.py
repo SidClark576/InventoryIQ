@@ -120,6 +120,8 @@ def _create(event, org_id, actor):
         'expiresAt':       {'N': expires_at},
         'ttl':             {'N': expires_at},  # DynamoDB TTL drops it once expired
     }
+    plan = _org.plan_of(_org._orgs.get_item(Key={'orgID': org_id}).get('Item') or {})
+    seats = _org.PLANS[plan]['seats']
     # Atomic seat cap: claim a seat only if under the cap.
     try:
         _client.transact_write_items(TransactItems=[
@@ -130,10 +132,10 @@ def _create(event, org_id, actor):
                 'Key': {'orgID': {'S': org_id}},
                 'UpdateExpression': 'ADD seatCount :one',
                 'ConditionExpression': 'seatCount < :cap',
-                'ExpressionAttributeValues': {':one': {'N': '1'}, ':cap': {'N': str(_org.SEAT_CAP)}}}},
+                'ExpressionAttributeValues': {':one': {'N': '1'}, ':cap': {'N': str(seats)}}}},
         ])
     except _client.exceptions.TransactionCanceledException:
-        return response(409, {'error': f'Organization is at its {_org.SEAT_CAP}-member limit'})
+        return response(409, {'error': f'All {seats} seats are taken'})
 
     _send_invite_email(email, token, org_id)
     return response(201, {'message': 'Invite sent', 'email': email, 'role': role,
@@ -184,6 +186,10 @@ def _accept(token, actor):
         return response(403, {'error': 'This invite was sent to a different email'})
 
     org_id = invite['orgID']
+    # The store may have dropped to a smaller plan since it sent the invite.
+    org = _org._orgs.get_item(Key={'orgID': org_id}).get('Item') or {}
+    if int(org.get('memberCount', 1)) >= _org.PLANS[_org.plan_of(org)]['seats']:
+        return response(409, {'error': "This store's plan has no free seats. Ask the owner to upgrade."})
     now = datetime.now(timezone.utc).isoformat()
     # Single-use: flip invite pending->accepted and add the member atomically.
     # Seat was already counted at invite time, so memberCount += 1 only.

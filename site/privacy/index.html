@@ -110,8 +110,11 @@
             <dt>Product analytics</dt>
             <dd>We use PostHog to count how features are used (for example, how long it takes to go from a scan to a saved stock change). We do not put personal data in these event properties.</dd>
 
+            <dt>Advertising data (Free plan, Android app only)</dt>
+            <dd>Google shows the ad and collects your phone's advertising ID, IP address, approximate location based on it, basic diagnostic data, and how you interact with the ad. We don't receive or store this. You can reset or delete the advertising ID in your phone's settings, under Google, then Ads.</dd>
+
             <dt>Purchases</dt>
-            <dd>Subscriptions are sold by Google Play, not by us. We receive the subscription status: plan, expiry date, renewal state, and the store's transaction IDs. We never receive your card or payment details.</dd>
+            <dd>Subscriptions are sold by Google Play, not by us. We receive the subscription status: plan, expiry date, renewal state, and the store's transaction IDs. We never receive your card or payment details. Google receives a scrambled ID of your store, so the subscription counts for the right one.</dd>
           </dl>
         </section>
 
@@ -128,6 +131,7 @@
             <li><strong>Transactional emails:</strong> email verification, password resets, invitations, and low-stock alerts if you turn them on.</li>
             <li><strong>Push alerts</strong> you opt into, such as low-stock warnings.</li>
             <li><strong>Product improvement:</strong> crash reports and usage analytics.</li>
+            <li><strong>Ads on the Free plan:</strong> one ad on the Today screen of the Android app pays for the Free plan. Pro and Business have none.</li>
             <li><strong>Billing status:</strong> knowing which plan your store is on and when it renews.</li>
           </ul>
           <p>We process this information to perform our agreement with you (the <a href="/terms/">Terms of Service</a>), for our legitimate interest in keeping the service secure and working well, to meet legal obligations, and, for optional alerts, with your consent, which you can withdraw in the app's settings at any time.</p>
@@ -135,13 +139,14 @@
 
         <section id="share" aria-labelledby="share-h">
           <h2 id="share-h">6. Who processes it for us</h2>
-          <p>We use these service providers. They process data only to provide their service to us.</p>
+          <p>We use these service providers. They process data only to provide their service to us, except Google's ads: Google also uses that data for its own purposes, as described in <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from apps that use its services</a>.</p>
           <div class="table-wrap">
             <table>
               <thead><tr><th scope="col">Provider</th><th scope="col">What they do</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Amazon Web Services</th><td>Hosting in the United States (us-east-1 region), database, sign-in (Amazon Cognito), email delivery (Amazon SES), and push delivery (Amazon SNS)</td></tr>
                 <tr><th scope="row">Google</th><td>Google Play purchases, Google sign-in, and push notifications to Android phones (Firebase Cloud Messaging)</td></tr>
+                <tr><th scope="row">Google AdMob</th><td>The ad on the Free plan in the Android app. Where the law requires it, the app asks for your consent first.</td></tr>
                 <tr><th scope="row">Sentry</th><td>Crash and error reports</td></tr>
                 <tr><th scope="row">PostHog</th><td>Product analytics, without personal data in event properties</td></tr>
                 <tr><th scope="row">Netlify</th><td>Hosting this website</td></tr>
@@ -156,8 +161,7 @@
           <h2 id="never-h">7. What we never do</h2>
           <ul>
             <li>We don't sell your personal data.</li>
-            <li>We don't show ads.</li>
-            <li>We don't track you across other companies' apps or websites.</li>
+            <li>We don't give advertisers your store's items, stock, sales, or team.</li>
             <li>This website (panindo.app) sets no cookies and runs no analytics or tracking scripts.</li>
           </ul>
         </section>

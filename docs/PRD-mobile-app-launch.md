@@ -136,12 +136,11 @@ Rebrand InventoryIQ as **Panindo** and launch it on **Android (Google Play)** fi
 | Seats (every member counts, Viewers included) | 2 | 5 | 25 |
 | Scan, push, offline, CSV import & export | ✅ | ✅ | ✅ |
 | Insights | — | ✅ | ✅ |
-| US | $0 | $9.99/mo · $99/yr | $29.99/mo · $299/yr |
-| Philippines | ₱0 | ₱199/mo · ₱1,990/yr | ₱599/mo · ₱5,990/yr |
+| Price (pesos; Google Play converts elsewhere) | ₱0 | ₱199/mo · ₱1,990/yr | ₱599/mo · ₱5,990/yr |
 
 - Purchases go through **Google Play Billing only** (StoreKit joins in Phase 6). There is no web checkout at launch. Plans are monthly or annual auto-renewing subscriptions. Restore Purchases is supported.
 - The plan belongs to the **org**. Only the Owner buys it. A plan bought on Android is active on the web too, and later on iOS.
-- A **14-day Pro free trial** runs through the store's free-trial offer, once per org.
+- A **14-day Pro free trial** runs through the store's free-trial offer; Google allows it once per Google account.
 - Each person can **own one Free org**. They can join any number of orgs as a member.
 - **Limits are enforced on the server.** An org over its limit becomes read-only for new items and seats, and nothing is deleted.
 - **A CSV import that would exceed the limit is blocked** with a preview before anything is written, and the message "upgrade or start a trial in the app". A file is never half-imported.

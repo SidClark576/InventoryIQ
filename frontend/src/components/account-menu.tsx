@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BuildingsIcon, CaretUpDownIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon, TrashIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretUpDownIcon, CrownSimpleIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon, TrashIcon } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import type { OrgRecord } from "@/api";
 import { useOverlayHistory } from "@/hooks/use-overlay-history";
@@ -28,6 +28,8 @@ type OrgPicker = {
 type AccountMenuProps = {
   email: string;
   loggingOut: boolean;
+  /** Missing while plans are switched off. */
+  onPlan?: () => void;
   onLogout: () => void;
   onDeleteAccount: () => void;
   /** Sidebar trigger fills the width and opens upward. */
@@ -49,12 +51,15 @@ const THEME_OPTIONS = [
 export function AccountActions({
   email,
   loggingOut,
+  onPlan,
   onLogout,
   onDeleteAccount,
   orgPicker,
 }: {
   email: string;
   loggingOut: boolean;
+  /** Missing while plans are switched off. */
+  onPlan?: () => void;
   onLogout: () => void;
   onDeleteAccount: () => void;
   orgPicker?: OrgPicker;
@@ -100,6 +105,12 @@ export function AccountActions({
           ))}
         </div>
       </div>
+      {onPlan ? (
+        <Button type="button" variant="ghost" className="h-11 justify-start" onClick={onPlan}>
+          <CrownSimpleIcon />
+          Plan
+        </Button>
+      ) : null}
       <Button type="button" variant="ghost" className="h-11 justify-start" disabled={loggingOut} onClick={onLogout}>
         <SignOutIcon />
         Log out
@@ -120,6 +131,7 @@ export function AccountActions({
 export function AccountMenu({
   email,
   loggingOut,
+  onPlan,
   onLogout,
   onDeleteAccount,
   variant = "header",
@@ -192,6 +204,12 @@ export function AccountMenu({
           <ThemeRadioGroup />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {onPlan ? (
+          <DropdownMenuItem onClick={onPlan}>
+            <CrownSimpleIcon />
+            Plan
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem disabled={loggingOut} onClick={onLogout}>
           <SignOutIcon />
           Log out

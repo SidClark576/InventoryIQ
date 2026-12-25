@@ -14,6 +14,7 @@ import { KpiStrip, type Kpi } from "./KpiStrip";
 import { ReceiveDialog } from "./ReceiveDialog";
 import { RecentActivity } from "./RecentActivity";
 import { RestockList } from "./RestockList";
+import { TodayAd } from "./TodayAd";
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -113,6 +114,7 @@ export function TodayScreen() {
         </Panel>
 
         <div className="flex flex-col gap-6">
+          <TodayAd />
           <Panel
             title="Recent activity"
             meta={

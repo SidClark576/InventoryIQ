@@ -93,7 +93,8 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 - `src/screens/today/` — greeting + status line, KPI strip (`#stat-total` / `#stat-low` / `#stat-out` / `#stat-value`), Restock next (out + low, most urgent first, Receive dialog and Adjust), recent activity (latest 8 transactions). Never calls `GET /insights`.
 - `src/screens/stock/` — `StockScreen` orchestrates `HealthBar` (legend = status filter), `StockToolbar` (search, group by Status/Category, Scan, Count stock, More: categories, import, export, print, deleted), `StockTable` (collapsible groups, selection), `FloatingBar` (bulk actions / count progress), `CountReviewDialog`, `TrashView`, `ImportDialog`, `CategoriesDialog`, `PrintReport`. Filters, grouping, search and the trash view live in the URL (`?status=`, `?group=`, `?q=`, `?view=trash`).
 - `src/screens/activity/` — day-grouped feed with filters (All, Stock in, Stock out, Waste and damage, Edits) and search; `?type=` and `?q=` in the URL.
-- `src/screens/team/` — seats (members + pending invites against `ORG_SEAT_CAP` default 5), members, invite form (admin/owner only).
+- `src/screens/plan/` — the store's plan and, for the owner in the Android app, Google Play subscriptions (`src/native-store.ts`, `src/lib/plans.ts`). Hidden while GET /orgs sends no `plan`. `src/native-ads.ts` + `today/TodayAd.tsx`: one labelled Google ad on Today for Free stores, Android only; never on Stock, Scan or counts.
+- `src/screens/team/` — seats (members + pending invites against the plan's seats), members, invite form (admin/owner only).
 - `src/screens/InsightsScreen.tsx` — computed in the browser (`lib/insights.ts`) from the item cache and `GET /transactions?since=<30 days ago>`; the app never calls `GET /insights` (it sends SNS on every call).
 - `src/screens/LoginScreen.tsx`, `ForgotPasswordScreen.tsx`, `ResetPasswordScreen.tsx`, `AcceptScreen.tsx` — auth. Inputs stay `#login-email` and `#login-password`.
 - `src/lib/` — pure helpers with node unit tests in `tests/unit/ts/`: `dashboardStats.ts` (levels, counts, restock queue), `activity.ts` (transaction filters, day groups), `reasons.ts` (adjust reasons → notes), `csv.ts`, `format.ts`.
@@ -112,7 +113,8 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 - `Proxy.py` — edge auth: JWT verify, org membership check (or, with no org selected, that the `Users` row still exists), header injection/stripping.
 - `Authorizer.mjs` — API Gateway TOKEN authorizer; validates X-Session-Token JWT, no DB lookup.
 - `Authentication.mjs` — register/login/logout, JWT signing, SES password reset, AuthAttempts rate limiting (15-min lockout), SNS subscription, Sentry (`Sentry.wrapHandler`). Lowercases all emails.
-- `_org.py` — shared org/RBAC helpers: `get_membership`, `has_role`, `ROLE_RANK`, `list_user_orgs`, seat cap (`ORG_SEAT_CAP`, default 5). Imported by Proxy + org Lambdas.
+- `_org.py` — shared org/RBAC helpers: `get_membership`, `has_role`, `ROLE_RANK`, `list_user_orgs`, and plans: `PLANS` (item and seat limits), `plan_of`, `over_item_limit` (402). All limits are off until `PLANS_ON=1` is set on every function that enforces them (docs/plans-go-live.md). Imported by Proxy + org Lambdas.
+- `Billing.mjs` — Google Play subscriptions: `POST /orgs/{id}/subscription` (owner only) checks the purchase token with Google and saves `plan`, `planExpiresAt`, `planRenews`, `planToken` on the Organizations row; `{"job":"refresh"}` (daily schedule) re-checks every subscribed store. Never trust the phone: a purchase must carry `sha256(orgID)` as Google's obfuscated account id. Needs `PLAY_KEY_PARAM` (SSM name of the service-account JSON). Node, because Python's standard library cannot sign RS256.
 - `Orgs.py` — org CRUD: list/switch/update (`PUT /orgs/{id}`: name + store fields, owner only)/delete/transfer-owner. `POST /account/delete` (password required, shares the login lockout) calls `close_account`: one transaction removes the `Users` row and memberships and stamps `deletedAt` on stores the user owned alone. An owner with other members gets 409 until they transfer.
 - `OrgMembers.py` — member list, role change, removal.
 - `OrgInvites.py` — invite create/revoke/accept. Tokens emailed raw, stored **only as SHA-256 hash** (`inviteTokenHash` PK) — never store or log a raw invite token.
@@ -172,7 +174,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 ### B. Backend
 
 1. **Identity & tenancy:** trust only proxy-injected headers — `x-iq-user` (actor email), `x-iq-org` (data boundary), `x-iq-role`. Never read identity, org, or role from request bodies, query params, or the JWT payload client-side. Role is looked up live per request (`_org.get_membership`) so removal is instant — never cache membership in a token.
-2. **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`; check with `has_role(have, need)` (rank comparison). Exactly one owner per org. Seat cap via `ORG_SEAT_CAP` (default 5). Enforce on every mutation, not just in UI.
+2. **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`; check with `has_role(have, need)` (rank comparison). Exactly one owner per org. Seat cap from the store's plan (`_org.PLANS`). Enforce on every mutation, not just in UI.
 3. **Email normalization:** lowercase every email before any DynamoDB read/write (`.toLowerCase()` / `.lower()`).
 4. **Decimal casting:** DynamoDB numerics come back as `Decimal` — convert to `int`/`float` before `json.dumps()`.
 5. **Atomic writes:** every mutation writes the item change + `InventoryTransactions` log in one `TransactWriteItems`.
