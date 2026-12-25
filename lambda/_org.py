@@ -4,9 +4,10 @@ Tenant model: orgID is the data boundary; userID (email) is the actor.
 Role authz is looked up live (never trusted from client/JWT) so removal is instant.
 """
 import os
+import time
 import boto3
 from botocore.exceptions import ClientError
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 import _logging
 
 ORGS_TABLE    = os.environ.get('ORGS_TABLE',    'Organizations')
@@ -14,7 +15,12 @@ MEMBERS_TABLE = os.environ.get('MEMBERS_TABLE', 'OrgMembers')
 INVITES_TABLE = os.environ.get('INVITES_TABLE', 'OrgInvites')
 USERS_TABLE   = os.environ.get('USERS_TABLE',   'Users')
 
-SEAT_CAP = int(os.environ.get('ORG_SEAT_CAP', '5'))
+# Plan limits (docs/PRD-mobile-app-launch.md R4). None = no limit.
+PLANS = {'free': {'items': 100, 'seats': 2}, 'pro': {'items': None, 'seats': 5}, 'business': {'items': None, 'seats': 25}}
+# Off until people can buy a plan: every store then has Pro's limits and the client shows no plan and no ads.
+PLANS_ON = os.environ.get('PLANS_ON') == '1'
+# Billing.mjs refreshes expiry dates once a day, so a renewed plan may look expired until its next run.
+PLAN_SLACK_SECONDS = 2 * 86400
 
 # Higher number = more privilege. Role check is `rank(have) >= rank(need)`.
 ROLE_RANK = {'viewer': 1, 'editor': 2, 'admin': 3, 'owner': 4}
@@ -87,6 +93,49 @@ def require_member(headers, minimum=None):
     return {'user_id': user_id, 'org_id': org_id, 'role': role, 'legacy': False}, None
 
 
+def plan_of(org):
+    """'free', 'pro' or 'business' for an Organizations row. A paid plan needs a date that has not passed."""
+    if not PLANS_ON:
+        return 'pro'
+    paid = org.get('plan') in PLANS and int(org.get('planExpiresAt', 0)) + PLAN_SLACK_SECONDS > time.time()
+    return org['plan'] if paid else 'free'
+
+
+def plan_view(org):
+    """What the client needs to know about a store's plan."""
+    name = plan_of(org)
+    view = {'id': name, **PLANS[name]}
+    if name != 'free':
+        view.update(expiresAt=int(org['planExpiresAt']), renews=bool(org.get('planRenews')))
+    elif org.get('planToken'):
+        view['paymentProblem'] = True  # Google holds the subscription until its payment is fixed
+    return view
+
+
+def over_item_limit(table, org_id, adding=1):
+    """An error response when `adding` more items would pass the store's plan limit, else None."""
+    if not PLANS_ON:
+        return None
+    if not org_id:  # items saved outside a store would never count toward its limit
+        return _logging.response(400, {'error': 'Choose a store first.'})
+    limit = PLANS[plan_of(_orgs.get_item(Key={'orgID': org_id}).get('Item') or {})]['items']
+    if limit is None:
+        return None
+    # shortcut: counted, not reserved, so adds running at the same moment can pass the limit together; use a counter if that matters
+    kwargs = {'IndexName': 'orgID-index', 'KeyConditionExpression': Key('orgID').eq(org_id), 'Select': 'COUNT',
+              'FilterExpression': Attr('deletedAt').not_exists()}
+    count = 0
+    while True:
+        page = table.query(**kwargs)
+        count += page['Count']
+        if count + adding > limit:
+            return _logging.response(402, {'error': f'The Free plan holds {limit} items. The owner can upgrade under '
+                                                    'Plan in the Panindo Android app.', 'code': 'plan_limit'})
+        if 'LastEvaluatedKey' not in page:
+            return None
+        kwargs['ExclusiveStartKey'] = page['LastEvaluatedKey']
+
+
 def item_in_scope(item, org_id, user_id):
     """Org-scoped when orgID is stamped; otherwise only the creating user."""
     if not item:
@@ -131,7 +180,8 @@ def list_user_orgs(user_id):
     rows = [m for m in res.get('Items', []) if m.get('status') == 'active']
     orgs = _batch_get_orgs([m['orgID'] for m in rows])
     return [{'orgID': org['orgID'], 'name': org.get('name', ''),
-             'role': m.get('role'), 'memberCount': int(org.get('memberCount', 1))}
+             'role': m.get('role'), 'memberCount': int(org.get('memberCount', 1)),
+             **({'plan': plan_view(org)} if PLANS_ON else {})}
             for m in rows if (org := orgs.get(m['orgID'])) and not org.get('deletedAt')]
 
 

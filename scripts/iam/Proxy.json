@@ -42,6 +42,7 @@
       ],
       "Resource": [
         "arn:aws:lambda:${Region}:${AccountId}:function:AddItem",
+        "arn:aws:lambda:${Region}:${AccountId}:function:Billing",
         "arn:aws:lambda:${Region}:${AccountId}:function:BarcodeLookup",
         "arn:aws:lambda:${Region}:${AccountId}:function:DeleteCategory",
         "arn:aws:lambda:${Region}:${AccountId}:function:DeleteItem",

@@ -429,11 +429,24 @@ export async function getImportJob(jobId: string): Promise<Record<string, unknow
   return data as Record<string, unknown>;
 }
 
+/** `items: null` means no limit. `expiresAt` (epoch seconds) and `renews` come with a paid plan. */
+export type Plan = {
+  id: 'free' | 'pro' | 'business';
+  items: number | null;
+  seats: number;
+  expiresAt?: number;
+  renews?: boolean;
+  /** Google could not take the last payment, so the store is on Free until that is fixed in Google Play. */
+  paymentProblem?: boolean;
+};
+
 export type OrgRecord = {
   orgID: string;
   name?: string;
   role?: Role | string;
   memberCount?: number;
+  /** Missing until the server has plans switched on: then there are no limits, no Plan screen and no ads. */
+  plan?: Plan;
 };
 
 /** POST /orgs/{id}/switch and PUT /orgs/{id}: the org plus its store fields (all optional on old Lambdas). */
@@ -523,6 +536,15 @@ export async function getMembers(orgID: string): Promise<Record<string, unknown>
     `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/members`,
     {},
     'Failed to load members',
+  );
+}
+
+/** The server checks the purchase with Google before it changes the plan. */
+export async function activateSubscription(orgID: string, purchaseToken: string): Promise<void> {
+  await orgJson(
+    `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/subscription`,
+    { method: 'POST', body: JSON.stringify({ purchaseToken }) },
+    "Couldn't turn on your plan. Try again.",
   );
 }
 

@@ -18,7 +18,7 @@ PYTHON_FNS=(
   BulkImport BulkImportAsync BarcodeLookup
   DailyAlert CascadeDeleteUser PurgeDeletedItems Orgs OrgMembers OrgInvites
 )
-NODE_FNS=(Authentication Authorizer)
+NODE_FNS=(Authentication Authorizer Billing)
 
 pack_python() {
   local name="$1"

@@ -15,6 +15,15 @@
         <item name="android:background">@null</item>
         <!-- Shows behind the status and navigation bars on WebView older than 140. A plain colour: SystemBars turns a drawable black. -->
         <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:buttonStyle">@style/AdButton</item>
+    </style>
+
+    <!-- The ad on Today has the app's only Android button. Its fixed 32dp height cuts the text off with the usual padding. -->
+    <style name="AdButton" parent="android:Widget.Material.Button">
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:textAllCaps">false</item>
     </style>
 
 

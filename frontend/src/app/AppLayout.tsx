@@ -28,6 +28,7 @@ import {
   isLocalPreview,
   switchOrg,
   type OrgRecord,
+  type Plan,
 } from "@/api";
 import { InventoryProvider, useInventory } from "@/app/inventory-store";
 import { canEditRole } from "@/lib/org-shell";
@@ -58,6 +59,7 @@ import {
   setLocalLogout,
 } from "@/session";
 import { errorText } from "@/lib/errors";
+import { isNativeApp } from "@/native-app";
 import { BrandMark } from "@/components/brand-mark";
 import { takeOrgs } from "@/app/login-preload";
 
@@ -72,6 +74,9 @@ export type OrgShellContextValue = {
   refreshOrgs: () => Promise<void>;
   /** False for viewers. True for editor/admin/owner and in legacy (no-org) mode. */
   canEdit: boolean;
+  isOwner: boolean;
+  /** The current store's plan; undefined while plans are switched off on the server. */
+  plan: Plan | undefined;
 };
 
 const OrgShellContext = createContext<OrgShellContextValue | null>(null);
@@ -188,13 +193,35 @@ export function AppLayout() {
   }, [loggingOut, leave]);
 
   const shell = useMemo<OrgShellContextValue>(() => {
-    const canEdit = canEditRole(currentRoleOf(orgs), orgs.length);
-    return { orgs, orgsAvailable: orgs.length > 0, orgsReady, orgEpoch, refreshOrgs, canEdit };
+    const role = currentRoleOf(orgs);
+    const plan = orgs.find((org) => org.orgID === getCurrentOrg())?.plan;
+    return {
+      orgs,
+      orgsAvailable: orgs.length > 0,
+      orgsReady,
+      orgEpoch,
+      refreshOrgs,
+      canEdit: canEditRole(role, orgs.length),
+      isOwner: role === "owner",
+      plan,
+    };
   }, [orgs, orgsReady, orgEpoch, refreshOrgs]);
+
+  // A purchase that Google finished but the app never reported (closed too early, or a pending payment).
+  const syncPlan = isNativeApp() && shell.isOwner ? shell.plan?.id : undefined;
+  useEffect(() => {
+    if (!syncPlan) return;
+    void import("@/native-store")
+      .then(async ({ syncPurchases }) => {
+        if (await syncPurchases(getCurrentOrg(), syncPlan !== "free")) await refreshOrgs();
+      })
+      .catch(() => undefined); // the Plan screen has a Restore button that shows the error
+  }, [syncPlan, orgEpoch, refreshOrgs]);
 
   const account = {
     email,
     loggingOut,
+    onPlan: shell.plan ? () => void navigate("/plan") : undefined,
     onLogout: () => void logout(),
     onDeleteAccount: () => setDeleting(true),
   };
@@ -411,6 +438,7 @@ function TabBar({
   showTeam,
   email,
   loggingOut,
+  onPlan,
   onLogout,
   onDeleteAccount,
   orgs,
@@ -420,6 +448,7 @@ function TabBar({
   showTeam: boolean;
   email: string;
   loggingOut: boolean;
+  onPlan?: () => void;
   onLogout: () => void;
   onDeleteAccount: () => void;
   orgs: OrgRecord[];
@@ -550,6 +579,14 @@ function TabBar({
             <AccountActions
               email={email}
               loggingOut={loggingOut}
+              onPlan={
+                onPlan &&
+                (() => {
+                  dropOverlayHistoryFlag();
+                  setMoreOpen(false);
+                  onPlan();
+                })
+              }
               onLogout={onLogout}
               onDeleteAccount={() => {
                 setMoreOpen(false);

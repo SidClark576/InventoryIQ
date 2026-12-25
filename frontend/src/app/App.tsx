@@ -36,12 +36,14 @@ function preloadable(load: () => Promise<ComponentType>): { Screen: ComponentTyp
 // The signed-in screens, also preloaded at idle once signed in so page switches don't wait on the network.
 const SIGNED_IN = {
   activity: preloadable(() => import("@/screens/activity/ActivityScreen").then((m) => m.ActivityScreen)),
+  plan: preloadable(() => import("@/screens/plan/PlanScreen").then((m) => m.PlanScreen)),
   insights: preloadable(() => import("@/screens/InsightsScreen").then((m) => m.InsightsScreen)),
   stock: preloadable(() => import("@/screens/stock/StockScreen").then((m) => m.StockScreen)),
   team: preloadable(() => import("@/screens/team/TeamScreen").then((m) => m.TeamScreen)),
   today: preloadable(() => import("@/screens/today/TodayScreen").then((m) => m.TodayScreen)),
 };
 const ActivityScreen = SIGNED_IN.activity.Screen;
+const PlanScreen = SIGNED_IN.plan.Screen;
 const InsightsScreen = SIGNED_IN.insights.Screen;
 const StockScreen = SIGNED_IN.stock.Screen;
 const TeamScreen = SIGNED_IN.team.Screen;
@@ -189,6 +191,7 @@ function AppRoutes() {
         <Route path="/stock" element={<StockScreen />} />
         <Route path="/activity" element={<ActivityScreen />} />
         <Route path="/team" element={<TeamScreen />} />
+        <Route path="/plan" element={<PlanScreen />} />
         <Route path="/insights" element={<InsightsScreen />} />
         <Route path="/add-item" element={<AddItemRedirect />} />
         {Object.entries(RENAMED_ROUTES).map(([from, to]) => (

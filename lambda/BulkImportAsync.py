@@ -229,6 +229,19 @@ def _handle(event, context):
             else:
                 valid_rows.append(item)
 
+        # Blocked before anything is written, so a file is never half imported
+        over = _org.over_item_limit(dynamodb.Table(TABLE), org_id, len(valid_rows))
+        if over:
+            jobs_table.update_item(
+                Key={'jobId': job_id},
+                UpdateExpression='SET #status = :s, finishedAt = :fa, #failed = :f, #errors = :e',
+                ExpressionAttributeNames={'#status': 'status', '#failed': 'failed', '#errors': 'errors'},
+                ExpressionAttributeValues={':s': 'failed', ':fa': datetime.now(timezone.utc).isoformat(), ':f': total,
+                                           ':e': [{'row': 'all', 'field': 'plan',
+                                                   'message': json.loads(over['body'])['error']}]},
+            )
+            return over
+
         # Write in chunks
         num_chunks = math.ceil(len(valid_rows) / CHUNK_SIZE) if valid_rows else 0
         inserted = 0
