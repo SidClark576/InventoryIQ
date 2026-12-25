@@ -30,7 +30,7 @@ import { ReportDialog } from "./ReportDialog";
 import { EmptyShelf, NoMatches, StockError, StockSkeleton } from "./StockStates";
 import { StockTable } from "./StockTable";
 import { StockToolbar } from "./StockToolbar";
-import { DEEP_LINK_DIALOGS, dialogFromParams, filterItems, groupItems, useStockView } from "./stock-view";
+import { DEEP_LINK_DIALOGS, dialogFromParams, filterItems, groupItems, sameBarcode, useStockView } from "./stock-view";
 import { TrashView } from "./TrashView";
 import { usePrintReport } from "./use-print-report";
 import { useBulkDelete } from "./use-bulk-delete";
@@ -153,7 +153,7 @@ export function StockScreen() {
   }
 
   async function onScanCode(code: string): Promise<string | void> {
-    const match = items.find((item) => item.barcode === code);
+    const match = items.find((item) => sameBarcode(item.barcode, code));
     if (match?.itemID) {
       setDialog(null);
       openItem(match.itemID);
