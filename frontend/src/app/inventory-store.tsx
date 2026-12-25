@@ -16,6 +16,7 @@ import {
   getCategories,
   getTransactions,
   requestTimeout,
+  SESSION_EXPIRED_EVENT,
   type InventoryItem,
 } from "@/api";
 import { forgetSavedStock, listenToOutbox, outbox, readSavedStock, writeSavedStock } from "@/app/offline";
@@ -359,11 +360,13 @@ export function InventoryProvider({
     }, CATCH_UP_MS);
     window.addEventListener("online", catchUp);
     window.addEventListener("offline", goOffline);
+    window.addEventListener(SESSION_EXPIRED_EVENT, forgetSavedStock);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(timer);
       window.removeEventListener("online", catchUp);
       window.removeEventListener("offline", goOffline);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, forgetSavedStock);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [reloadItems]);

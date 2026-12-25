@@ -85,6 +85,52 @@ test('a change the server refuses is listed until the user discards it', async (
   await page.getByRole('button', { name: 'Discard' }).click()
   await expect(page.getByText('1 change needs attention')).toHaveCount(0)
   await expect(page.locator('#main :focus')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('1 change needs attention')).toBeVisible()
+})
+
+for (const width of [390, 1280]) {
+  test(`one of two refused changes can be discarded and taken back with the list open at ${width}px`, async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await openStock(page)
+    await page.route('**/items/*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, json: { error: 'Forbidden' } })
+        : route.continue())
+    await openFirstItem(page)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByText('1 change needs attention')).toBeAttached({ timeout: 10000 })
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByText('2 changes need attention')).toBeAttached({ timeout: 10000 })
+    await page.goBack()
+    await page.getByRole('button', { name: 'Review' }).click()
+    const list = page.getByRole('dialog', { name: 'Needs attention' }).getByRole('listitem')
+    await expect(list).toHaveCount(2)
+    await list.first().getByRole('button', { name: 'Discard' }).click()
+    await expect(list).toHaveCount(1)
+    await page.getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
+    await expect(list).toHaveCount(2)
+  })
+}
+
+test('the saved stock leaves the phone when the session expires', async ({ authenticatedPage: page }) => {
+  const savedFiles = () =>
+    page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+      const open = indexedDB.open('Disc')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const keys = open.result.transaction('FileStorage').objectStore('FileStorage').getAllKeys()
+        keys.onsuccess = () => { open.result.close(); resolve(keys.result.map(String)) }
+        keys.onerror = () => reject(keys.error)
+      }
+    }))
+  await openStock(page)
+  await expect.poll(savedFiles).toContainEqual(expect.stringContaining('stock.json'))
+  await page.route('**/proxy/**', (route) =>
+    route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, json: { error: 'Expired' } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page).toHaveURL(/\/login/, { timeout: 15000 })
+  await expect.poll(savedFiles).not.toContainEqual(expect.stringContaining('stock.json'))
 })
 
 test('a change whose answer got lost is saved once, and undo takes it back', async ({ authenticatedPage: page }) => {

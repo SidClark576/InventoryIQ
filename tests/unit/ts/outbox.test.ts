@@ -108,8 +108,15 @@ describe("createOutbox", () => {
     answer = { problem: "Deleted" };
     const other = outbox.add(change(-2));
     await outbox.flush();
+    const [refused] = outbox.list();
     outbox.remove(other.key);
     assert.deepEqual(outbox.list(), []);
+    outbox.putBack(refused!);
+    outbox.putBack(refused!);
+    assert.deepEqual(reopen().list(), [refused], "a discard taken back is stored again, still waiting for the user");
+    const before = sent.length;
+    await outbox.flush();
+    assert.equal(sent.length, before);
   });
 
   test("a refused change takes its waiting undo along, so trying that undo can't remove stock never added", async () => {

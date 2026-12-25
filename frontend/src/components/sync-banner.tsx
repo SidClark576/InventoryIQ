@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { CloudSlashIcon, WarningIcon } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { useInventory } from "@/app/inventory-store";
 import { changeNote, outbox } from "@/app/offline";
 import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { plural } from "@/lib/format";
+import type { StockChange } from "@/lib/outbox";
 
 const WHEN = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -18,6 +20,13 @@ export function SyncBanner({ canEdit }: { canEdit: boolean }) {
   useOverlayHistory(listOpen, () => setOpen(false));
   if (!outbox) return null;
   const queue = outbox;
+  const discard = (change: StockChange) => {
+    queue.remove(change.key);
+    toast(`${change.name}: change discarded`, {
+      action: { label: "Undo", onClick: () => queue.putBack(change) },
+      duration: 10_000,
+    });
+  };
 
   return (
     <>
@@ -73,7 +82,7 @@ export function SyncBanner({ canEdit }: { canEdit: boolean }) {
                   <Button type="button" variant="outline" size="sm" onClick={() => queue.retry(change.key)}>
                     Try again
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => queue.remove(change.key)}>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => discard(change)}>
                     Discard
                   </Button>
                 </div>
