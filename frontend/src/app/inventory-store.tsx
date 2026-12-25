@@ -19,6 +19,7 @@ import { parseTransactions, type Transaction } from "@/lib/activity";
 import { quantityOf } from "@/lib/dashboardStats";
 import { createQuantityQueue, type QuantityQueue } from "@/lib/quantity-queue";
 import { getCurrentOrg } from "@/session";
+import { takeItems } from "@/app/login-preload";
 import { errorText } from "@/lib/errors";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -119,7 +120,7 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
     }
     const orgID = getCurrentOrg();
     try {
-      const rows = await getAllItems();
+      const rows = await (takeItems() ?? getAllItems());
       if (gen !== itemsGen.current || getCurrentOrg() !== orgID) return;
       // Rows tapped after this GET started, or still saving, keep the cached copy; the next reload takes the server's.
       const keep = (id: string) => quantityQueue.isPending(id) || quantityQueue.tappedSince(id, mark);

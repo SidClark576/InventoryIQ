@@ -6,6 +6,8 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { getSessionToken, setCurrentOrg, setCurrentOrgName, setCurrentRole, setInviteToken } from "@/session";
 import { errorText } from "@/lib/errors";
 import { HOME_ROUTE } from "@/app/routes";
+import { BrandScreen } from "@/components/brand-screen";
+import { moveLogo } from "@/lib/move-logo";
 
 const acceptInflight = new Map<string, Promise<Record<string, unknown>>>();
 
@@ -25,6 +27,7 @@ export function AcceptScreen() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") || "";
   const [message, setMessage] = useState("Checking invite…");
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     document.title = "Panindo | Accept invite";
@@ -39,9 +42,11 @@ export function AcceptScreen() {
     }
     if (!token) {
       setMessage("Missing invite token.");
+      setFailed(true);
       return;
     }
     setMessage("Checking invite…");
+    setFailed(false);
     void acceptOnce(token)
       .then((data) => {
         if (!active) return;
@@ -52,18 +57,20 @@ export function AcceptScreen() {
           const name = data.orgName ?? data.name;
           setCurrentOrgName(typeof name === "string" ? name : "");
         }
-        setMessage("Joined. Redirecting…");
-        toast.success("Joined. Redirecting…");
-        navigate(HOME_ROUTE, { replace: true });
+        toast.success("You joined the store.");
+        moveLogo(() => void navigate(HOME_ROUTE, { replace: true }));
       })
       .catch((err: unknown) => {
         if (!active) return;
         setMessage(errorText(err, "Could not accept invite."));
+        setFailed(true);
       });
     return () => {
       active = false;
     };
   }, [navigate, token]);
+
+  if (!failed) return <BrandScreen id="accept-msg" text={message} />;
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-background px-6 py-10">

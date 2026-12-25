@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
-import { authLogin, authRegister, getOrgs, switchOrg } from "@/api";
+import { authLogin, authRegister, getOrgs, switchOrg, type OrgRecord } from "@/api";
+import { preloadStore } from "@/app/login-preload";
 import { TEXT_LINK_CLASS } from "@/components/text-link";
 import { Alert, AlertTitle } from "@/components/ui/alert";
+import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -25,6 +27,8 @@ import {
 } from "@/session";
 import { HOME_ROUTE } from "@/app/routes";
 import { BrandMark } from "@/components/brand-mark";
+import { BrandScreen } from "@/components/brand-screen";
+import { moveLogo } from "@/lib/move-logo";
 import { needsOnboarding } from "@/lib/onboarding";
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -98,20 +102,46 @@ function PasswordField({
   );
 }
 
-/** Selects the user's first org and returns where to go next: onboarding for an unnamed new store, else home. */
-async function openFirstOrg(): Promise<string> {
+// A quick login goes straight to the app. A slower one gets the loading screen, for long enough not to flash.
+const SHOW_LOADER_AFTER_MS = 400;
+const LOADER_MIN_MS = 800;
+// Past this the app opens anyway and shows its own placeholders.
+const ITEMS_WAIT_MS = 5000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+type OpenedOrg = { next: string; orgs: OrgRecord[] | null };
+
+/** Selects the user's first org and says where to go next: onboarding for an unnamed new store, else home. */
+async function openFirstOrg(): Promise<OpenedOrg> {
+  let orgs: OrgRecord[] | null = null;
   try {
-    const first = (await getOrgs()).orgs?.[0];
-    if (!first) return HOME_ROUTE;
+    orgs = (await getOrgs()).orgs ?? [];
+    const first = orgs[0];
+    if (!first) return { next: HOME_ROUTE, orgs };
     const org = await switchOrg(first.orgID);
     if (first.name) setCurrentOrgName(first.name);
-    return needsOnboarding(org) ? "/onboarding" : HOME_ROUTE;
+    return { next: needsOnboarding(org) ? "/onboarding" : HOME_ROUTE, orgs };
   } catch {
-    return HOME_ROUTE; // org endpoints not deployed yet
+    return { next: HOME_ROUTE, orgs }; // org endpoints not deployed yet
   }
 }
 
-export function LoginScreen() {
+/** Gets the store ready and returns the route to open. Home waits for its items, so it opens with numbers on it. */
+async function openStore(preloadHome: () => Promise<unknown>): Promise<string> {
+  const { next, orgs } = await openFirstOrg();
+  const pendingInvite = getInviteToken();
+  if (pendingInvite) {
+    clearInviteToken();
+    return `/accept?token=${encodeURIComponent(pendingInvite)}`;
+  }
+  if (next === HOME_ROUTE) {
+    await Promise.race([Promise.allSettled([preloadHome(), preloadStore(orgs)]), sleep(ITEMS_WAIT_MS)]);
+  }
+  return next;
+}
+
+export function LoginScreen({ preloadHome }: { preloadHome: () => Promise<unknown> }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<AuthTab>("login");
@@ -126,6 +156,7 @@ export function LoginScreen() {
   );
   const [regMsg, setRegMsg] = useState<StatusMsg | null>(null);
   const [loginPending, setLoginPending] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [regPending, setRegPending] = useState(false);
   const switchTimer = useRef<number | null>(null);
 
@@ -154,7 +185,7 @@ export function LoginScreen() {
       return;
     }
     setLoginPending(true);
-    setLoginMsg({ kind: "info", text: "Logging in..." });
+    setLoginMsg(null);
     let signedIn = false;
     try {
       const { status, data } = await authLogin(email, pwd);
@@ -162,14 +193,14 @@ export function LoginScreen() {
         signedIn = true;
         setSessionToken(String(data.token));
         setUserEmail(String(data.email));
-        const next = await openFirstOrg();
-        const pendingInvite = getInviteToken();
-        if (pendingInvite) {
-          clearInviteToken();
-          navigate(`/accept?token=${encodeURIComponent(pendingInvite)}`, { replace: true });
-          return;
+        const store = openStore(preloadHome);
+        const slow = await Promise.race([store.then(() => false), sleep(SHOW_LOADER_AFTER_MS).then(() => true)]);
+        if (slow) {
+          moveLogo(() => setOpening(true));
+          await sleep(LOADER_MIN_MS);
         }
-        navigate(next, { replace: true });
+        const next = await store;
+        moveLogo(() => void navigate(next, { replace: true }));
         return;
       }
       const text = serverMessage(data, "Login failed.");
@@ -197,7 +228,7 @@ export function LoginScreen() {
       return;
     }
     setRegPending(true);
-    setRegMsg({ kind: "info", text: "Creating account..." });
+    setRegMsg(null);
     let created = false;
     try {
       const { status, data } = await authRegister(email, pwd);
@@ -224,11 +255,13 @@ export function LoginScreen() {
       ? "Manage your inventory with precision"
       : "Start managing your inventory today";
 
+  if (opening) return <BrandScreen text="Opening your store…" />;
+
   return (
     <main className="flex min-h-svh items-center justify-center bg-background px-6 py-10">
       <div className="flex w-full max-w-[400px] flex-col gap-6">
         <p className="flex items-center justify-center gap-2 text-base font-semibold tracking-tight">
-          <BrandMark />
+          <BrandMark className="brand-anchor" />
           Panindo
         </p>
         <Card>
@@ -271,9 +304,9 @@ export function LoginScreen() {
                       Forgot password?
                     </Link>
                   </div>
-                  <Button type="submit" className="w-full" disabled={loginPending}>
+                  <SubmitButton pending={loginPending} pendingText="Logging in…">
                     Login
-                  </Button>
+                  </SubmitButton>
                   <StatusAlert id="login-msg" msg={loginMsg} />
                   <p className="border-t pt-5 text-center text-sm text-muted-foreground">
                     Don&apos;t have an account?{" "}
@@ -310,9 +343,9 @@ export function LoginScreen() {
                     placeholder="Create password"
                     hint="8+ chars with uppercase, lowercase, and a number."
                   />
-                  <Button type="submit" className="w-full" disabled={regPending}>
+                  <SubmitButton pending={regPending && !regMsg} pendingText="Creating account…" disabled={regPending}>
                     Create Account
-                  </Button>
+                  </SubmitButton>
                   <StatusAlert id="reg-msg" msg={regMsg} />
                   <p className="border-t pt-5 text-center text-sm text-muted-foreground">
                     Already have an account?{" "}
