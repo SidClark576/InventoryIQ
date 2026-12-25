@@ -20,7 +20,7 @@ BarcodeLookup, RestoreItem, GetTransactions, DeleteCategory, Authentication, Low
 
 **Removed 2026-10-05:** Lambda `Suppliers` (deleted). Lambda `Forecast` was already absent. Source files `lambda/Suppliers.py` and `lambda/Forecast.py` are gone.
 
-**In repo, not deployed:** `Orgs`, `OrgMembers`, `OrgInvites`, `BulkImport`, `BulkImportAsync`, `Authorizer`.
+**In repo, not deployed:** `Orgs`, `OrgMembers`, `OrgInvites`, `BulkImport`, `Authorizer`.
 
 ## DynamoDB tables deployed
 

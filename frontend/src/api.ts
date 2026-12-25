@@ -370,12 +370,9 @@ export async function deleteCategory(categoryName: string): Promise<Record<strin
   return data as Record<string, unknown>;
 }
 
-export async function bulkImport(
-  rows: unknown[],
-  idemKey?: string,
-): Promise<Record<string, unknown>> {
-  const headers = await readyHeaders();
-  if (idemKey) headers['Idempotency-Key'] = idemKey;
+/** One batch of up to 100 rows. The same `idemKey` again adds nothing twice. */
+export async function bulkImport(rows: unknown[], idemKey: string): Promise<Record<string, unknown>> {
+  const headers = { ...(await readyHeaders()), 'Idempotency-Key': idemKey };
   const res = await fetch(`${CONFIG.API_ENDPOINT}/items/import`, {
     method: 'POST',
     headers,
@@ -390,42 +387,6 @@ export async function bulkImport(
     data = {};
   }
   if (!res.ok) throw new ApiError(res.status, data.error || data.message || 'Bulk import failed');
-  return data as Record<string, unknown>;
-}
-
-export async function uploadImportCSV(file: File): Promise<unknown> {
-  const presignRes = await fetch(
-    `${CONFIG.API_ENDPOINT}/import/presign?filename=${encodeURIComponent(file.name)}`,
-    { headers: await readyHeaders() },
-  );
-  checkQuota(presignRes);
-  check401(presignRes);
-  if (!presignRes.ok) throw new ApiError(presignRes.status, 'Failed to get upload URL');
-  const { presignedUrl, jobId } = (await presignRes.json()) as {
-    presignedUrl?: string;
-    jobId?: unknown;
-  };
-  if (!presignedUrl) throw new Error('Failed to get upload URL');
-
-  // PUT directly to S3 — presigned URL is self-authenticating, no auth headers needed
-  const s3Res = await fetch(presignedUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'text/csv' },
-    body: file,
-  });
-  if (!s3Res.ok) throw new Error(`S3 upload failed: ${s3Res.status}`);
-
-  return jobId;
-}
-
-export async function getImportJob(jobId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${CONFIG.API_ENDPOINT}/import/${encodeURIComponent(jobId)}`, {
-    headers: await readyHeaders(),
-  });
-  checkQuota(res);
-  check401(res);
-  const data = (await res.json()) as ErrorBody;
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch import job');
   return data as Record<string, unknown>;
 }
 

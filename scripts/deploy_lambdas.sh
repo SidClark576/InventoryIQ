@@ -15,7 +15,7 @@ APPLY=0
 PYTHON_FNS=(
   Proxy AddItem GetAllItems UpdateItem DeleteItem RestoreItem
   GetCategories DeleteCategory GetTransactions LowItemInsight
-  BulkImport BulkImportAsync BarcodeLookup
+  BulkImport BarcodeLookup
   DailyAlert CascadeDeleteUser PurgeDeletedItems Orgs OrgMembers OrgInvites
 )
 NODE_FNS=(Authentication Authorizer Billing)

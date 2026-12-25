@@ -12,8 +12,6 @@ ROUTES = [
     ('PUT', '/items/{itemID}', 'UpdateItem'),
     ('DELETE', '/items/{itemID}', 'DeleteItem'),
     ('POST', '/items/{itemID}/restore', 'RestoreItem'),
-    ('GET', '/import/presign', 'BulkImport'),
-    ('GET', '/import/{jobId}', 'BulkImport'),
     ('GET', '/insights', 'LowItemInsight'),
     ('GET', '/transactions', 'GetTransactions'),
     ('GET', '/categories', 'GetCategories'),

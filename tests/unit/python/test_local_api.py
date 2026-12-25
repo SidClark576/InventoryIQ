@@ -32,8 +32,6 @@ def test_backend_routes_hit_their_handler_with_decoded_path_parameters(monkeypat
         ('PUT', '/items/a%2Fb', 'UpdateItem', {'itemID': 'a/b'}),
         ('DELETE', '/items/x1', 'DeleteItem', {'itemID': 'x1'}),
         ('POST', '/items/x1/restore', 'RestoreItem', {'itemID': 'x1'}),
-        ('GET', '/import/presign', 'BulkImport', None),
-        ('GET', '/import/j1', 'BulkImport', {'jobId': 'j1'}),
         ('GET', '/insights', 'LowItemInsight', None),
         ('GET', '/transactions', 'GetTransactions', None),
         ('GET', '/categories', 'GetCategories', None),

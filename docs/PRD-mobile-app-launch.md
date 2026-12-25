@@ -262,7 +262,7 @@ Each gap below names what exists today and what launch needs.
 - No version mechanism exists today. The app sends `X-Client-Version`. Below the minimum supported version, the backend returns `426`, and the app shows the forced-update screen.
 
 **10.10 Imports (Phase 0)**
-- The import bucket doesn't exist live, and the import Lambdas aren't deployed. Define them in SAM. Use a presigned POST with a file-size limit; the current PUT has no size cap.
+- The app sends a CSV in batches of 100 rows (`BulkImport`), so there is no upload bucket and no background job. The Lambda isn't deployed yet.
 
 ### R11. Edge cases
 

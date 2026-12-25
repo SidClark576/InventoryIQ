@@ -1,4 +1,4 @@
-{"source":"read-only DescribeTable, us-east-1, 2026-10-28","note":"11 live tables; ImportJobs (IMPORT_JOBS_TABLE in BulkImport*.py) does not exist live","tables":[
+{"source":"read-only DescribeTable, us-east-1, 2026-10-28","note":"11 live tables","tables":[
 {"TableName":"AuthAttempts","KeySchema":[{"AttributeName":"email","KeyType":"HASH"}],"AttributeDefinitions":[{"AttributeName":"email","AttributeType":"S"}],"GlobalSecondaryIndexes":[]},
 {"TableName":"BarcodeCache","KeySchema":[{"AttributeName":"code","KeyType":"HASH"}],"AttributeDefinitions":[{"AttributeName":"code","AttributeType":"S"}],"GlobalSecondaryIndexes":[]},
 {"TableName":"IdempotencyKeys","KeySchema":[{"AttributeName":"key","KeyType":"HASH"}],"AttributeDefinitions":[{"AttributeName":"key","AttributeType":"S"}],"GlobalSecondaryIndexes":[]},

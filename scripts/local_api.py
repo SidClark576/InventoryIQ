@@ -44,7 +44,6 @@ AWS_ENV = {
     'APP_URL': f'http://localhost:{DEV_PORT}',
     'SNS_TOPIC_ARN': f'arn:aws:sns:us-east-1:{ACCOUNT}:panindo-local-alerts',
     'SQS_QUEUE_URL': f'{AWS_URL}/{ACCOUNT}/panindo-local-stock',
-    'IMPORT_BUCKET': 'inventoryiq-imports',
 }
 _NEVER = ('SENTRY_DSN', 'AWS_PROFILE', 'AWS_SESSION_TOKEN', 'AWS_SECURITY_TOKEN')
 

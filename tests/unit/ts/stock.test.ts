@@ -72,7 +72,7 @@ describe("reasons", () => {
 describe("csv", () => {
   test("round-trips quotes, commas and empty cells", () => {
     const text = toCsv(["name", "notes"], [["Milk, oat", 'say "hi"'], ["Tea", null]]);
-    assert.deepEqual(parseCsv(text), [
+    assert.deepEqual(parseCsv(text).map((row) => row.cells), [
       { name: "Milk, oat", notes: 'say "hi"' },
       { name: "Tea", notes: "" },
     ]);
@@ -80,15 +80,18 @@ describe("csv", () => {
 
   test("neutralises formula-like text but keeps negative numbers", () => {
     const text = toCsv(["name", "qty"], [['=HYPERLINK("x")', -2], ["@cmd", 3], ["Milk", 1]]);
-    assert.deepEqual(parseCsv(text), [
+    assert.deepEqual(parseCsv(text).map((row) => row.cells), [
       { name: `'=HYPERLINK("x")`, qty: "-2" },
       { name: "'@cmd", qty: "3" },
       { name: "Milk", qty: "1" },
     ]);
   });
 
-  test("skips blank lines and handles CRLF", () => {
-    assert.deepEqual(parseCsv("name,quantity\r\nCups,4\r\n\r\n"), [{ name: "Cups", quantity: "4" }]);
+  test("skips empty lines, keeps the file's line numbers and handles CRLF", () => {
+    assert.deepEqual(parseCsv("name,quantity\r\n\r\nCups,4\r\n,,\r\nTea,1\r\n"), [
+      { line: 3, cells: { name: "Cups", quantity: "4" } },
+      { line: 5, cells: { name: "Tea", quantity: "1" } },
+    ]);
     assert.deepEqual(parseCsv(""), []);
   });
 });

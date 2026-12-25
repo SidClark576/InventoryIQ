@@ -13,10 +13,10 @@ Nothing here is live yet. Until `PLANS_ON=1`, stores have no item limit, 5 seats
 
 1. SSM SecureString `/panindo/play-service-account` holding the JSON key.
 2. Lambda `Billing` (Node 24, 256 MB, 15 s) with `PLAY_KEY_PARAM=/panindo/play-service-account`, role from `scripts/iam/Billing.json`.
-3. `scripts/apply_iam.py --apply` for AddItem, RestoreItem, OrgInvites and Proxy, then `scripts/deploy_lambdas.sh --apply`.
+3. `scripts/apply_iam.py --apply` for AddItem, BulkImport, RestoreItem, OrgInvites and Proxy, then `scripts/deploy_lambdas.sh --apply`.
 4. A daily EventBridge schedule that sends `{"job":"refresh"}` to `Billing`, with 2 retries and the `panindo-jobs-dlq` queue. **Without it, paying stores drop to Free two days after their first renewal while Google keeps charging them.**
 5. Existing stores: set `plan` = `pro` and `planExpiresAt` one year ahead, without a `planToken`, so nobody loses anything on launch day.
-6. Last, `PLANS_ON=1` on AddItem, RestoreItem, OrgInvites and Orgs. If BulkImport or BulkImportAsync is ever deployed, set it there too, with read access to `Organizations` and `InventoryIQ/index/orgID-index`.
+6. Last, `PLANS_ON=1` on AddItem, BulkImport, RestoreItem, OrgInvites and Orgs.
 
 ## Check with a license tester
 

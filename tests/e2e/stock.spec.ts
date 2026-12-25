@@ -104,3 +104,41 @@ test('Delete → Undo puts the item back (dev:local only)', async ({ authenticat
   await deleted.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(row).toBeVisible({ timeout: 20000 })
 })
+
+// Adds data (about 100 items that stay until the local backend restarts), so it runs only against dev:local.
+test('Import CSV: a lost answer adds nothing twice and bad lines are named (dev:local only)', async ({ authenticatedPage: page }) => {
+  const firstItems = page.waitForRequest(/\/proxy\/items/)
+  await page.goto('/stock')
+  const { hostname } = new URL((await firstItems).url())
+  test.skip(hostname !== 'localhost' && hostname !== '127.0.0.1', 'Adds data: runs only on npm run dev:local')
+
+  let batches = 0
+  await page.route(/\/proxy\/items\/import$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    batches += 1
+    if (batches > 1) return route.continue()
+    await route.fetch() // the server saves the first batch, but the browser never hears back
+    await route.abort()
+  })
+
+  const prefix = `zz-import-${Date.now()}`
+  const rows = Array.from({ length: 102 }, (_, i) => `${prefix}-${i},Canned Goods,${i === 1 ? 'many' : 5},9.50,2,`)
+  await page.getByRole('button', { name: /More/ }).click()
+  await page.getByRole('menuitem', { name: 'Import CSV' }).click()
+  const picker = page.locator('#import-file-input')
+  await picker.setInputFiles({ name: 'no-columns.csv', mimeType: 'text/csv', buffer: Buffer.from('Milo,5\nRice,2') })
+  await expect(page.locator('#import-status-text')).toContainText('No "name" column found')
+
+  const reload = page.waitForResponse((res) => /\/proxy\/items$/.test(res.url()) && res.request().method() === 'GET', { timeout: 30000 })
+  await picker.setInputFiles({
+    name: 'stock.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(['name,category,quantity,price,lowStockThreshold,barcode', ...rows].join('\n')),
+  })
+  await expect(page.locator('#import-success')).toHaveText('Imported 101 items, 1 failed.', { timeout: 20000 })
+  await expect(page.locator('#import-errors')).toHaveText('Line 3: quantity must be a whole number, 0 or more.')
+  expect(batches).toBe(3)
+  const data = (await (await reload).json()) as { items?: { name?: string }[] } | { name?: string }[]
+  const items = Array.isArray(data) ? data : (data.items ?? [])
+  expect(items.filter((item) => item.name?.startsWith(prefix))).toHaveLength(101)
+})

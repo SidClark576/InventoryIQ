@@ -60,7 +60,6 @@ Authentication.mjs (Node) · Python CRUD/org Lambdas · SQS/SNS alerts
 - Stop: Ctrl-C stops all four and removes the container. Reseed = restart (Floci keeps nothing).
 - Test login: `.local/test-login.json` (gitignored; owner, staff (editor), shared generated password). Never commit it or copy the password anywhere.
 - Emails are never sent: the runner prints each SES message Floci captured (read from Floci's `GET /_aws/ses`). Barcode lookups never reach the internet: seeded barcodes answer from `BarcodeCache`, any other code is "not found".
-- Gap: `ImportJobs` (used by `BulkImport*.py`) exists only locally; it has no live table yet.
 - Rollout rehearsal: `bash scripts/local/rehearse_rollout.sh` mirrors the live Lambdas and `InventoryIQ-API` routes into its own Floci (`panindo-floci-rollout` on :4567, runner on :3101 with `LOCAL_API_GATEWAY=1`, which serves only routes deployed to Floci's `prod` stage), runs every `scripts/rollout_orgs.py` step with `--apply` and, after each, replays main's `ensureOrgContext` (GET /orgs, switch, `X-IQ-Org`), lists and edits items; exits non-zero on 0 items or a failed edit. `--copy-from-live <email>` copies that live store first (read-only scan with your `AWS_PROFILE`; user-run only). `rollout_orgs.py` is dry run by default; a live `--apply` needs `ROLLOUT_LIVE=1`.
 - Table layouts in `scripts/local/tables.json` are a copy of the live ones; update it when a live table changes. `npm run dev` and builds still use the live API.
 
@@ -126,7 +125,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 - `GetCategories.py` / `DeleteCategory.py` — category ops; `"Uncategorized"` always exists and absorbs orphans.
 - `GetTransactions.py` — chronological audit log: queries `orgID-createdAt-index` newest first (never a scan; falls back to `orgID-index` until that GSI is live). No params = array of the newest 200; `since` = all rows on/after it; `limit` (1-200) / `cursor` = `{items, nextCursor}`.
 - `LowItemInsight.py` — reorder insights; SNS alerts + SQS events, 24h cooldown per user.
-- `BulkImport.py` / `BulkImportAsync.py` — CSV ingest via S3 presigned URLs.
+- `BulkImport.py` — `POST /items/import {rows}`, at most 100 rows. The app (`frontend/src/lib/import-rows.ts`) sends a file in batches, each with an `Idempotency-Key`; item ids come from that key, so a repeated batch adds nothing.
 - `BarcodeLookup.py` — barcode item lookup.
 - `CascadeDeleteUser.py` — DynamoDB Streams trigger on `Users` REMOVE. Erases the stores `close_account` marked, plus the user's invites, sessions and resets. Items and transactions in other people's stores stay, with `userID` removed (never a placeholder: `userID-index` serves rows by name). Raises on any failed step so the stream retries, then DLQ; `DELETING#<email>` rows left in `AuthAttempts` name the unfinished accounts.
 - `DailyAlert.py` — scheduled daily SNS stock summary: scans `Organizations`, one `orgID-index` query per live org, one combined email; health score = `round(100·(1 − (out + 0.4·low)/total))` like the Insights page.

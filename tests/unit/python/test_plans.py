@@ -63,6 +63,18 @@ def test_import_over_the_limit_writes_nothing(load, ddb, shop):
     assert ddb.Table('InventoryIQ').scan(Select='COUNT')['Count'] == 95
 
 
+def test_a_repeated_import_is_not_counted_against_itself(load, ddb, shop):
+    shop(items=95)
+    event = {'httpMethod': 'POST', 'path': '/items/import', 'headers': {**HEADERS, 'idempotency-key': 'k'},
+             'body': json.dumps({'rows': [{'name': f'r{i}'} for i in range(5)]})}
+    for _ in range(2):
+        res = load('BulkImport').lambda_handler(event, None)
+        assert (res['statusCode'], json.loads(res['body'])['inserted']) == (200, 5)
+    event['headers']['idempotency-key'] = 'other'
+    assert load('BulkImport').lambda_handler(event, None)['statusCode'] == 402
+    assert ddb.Table('InventoryIQ').scan(Select='COUNT')['Count'] == 100
+
+
 @pytest.mark.parametrize('org,seats', [({}, 2), ({'plan': 'pro', 'planExpiresAt': SOON}, 5),
                                        ({'plan': 'business', 'planExpiresAt': SOON}, 25)])
 def test_seats_follow_the_plan(load, ddb, shop, org, seats):
@@ -95,19 +107,6 @@ def test_switched_off_there_are_no_limits_and_no_plan(load, shop, monkeypatch):
     monkeypatch.delenv('PLANS_ON')
     assert add(load)['statusCode'] == 201
     assert 'plan' not in orgs(load)
-
-
-def test_uploaded_import_over_the_limit_fails_the_job_and_writes_nothing(load, ddb, shop):
-    shop(items=99)
-    s3 = boto3.client('s3')
-    s3.create_bucket(Bucket='imports-test')
-    s3.put_object(Bucket='imports-test', Key='uploads/a@b.co/j1.csv', Body=b'name\nRice\nMilo\n')
-    ddb.Table('ImportJobs').put_item(Item={'jobId': 'j1', 'userID': 'a@b.co', 'orgID': 'o1', 'status': 'pending'})
-    load('BulkImportAsync').lambda_handler(
-        {'Records': [{'s3': {'bucket': {'name': 'imports-test'}, 'object': {'key': 'uploads/a@b.co/j1.csv'}}}]}, None)
-    job = ddb.Table('ImportJobs').get_item(Key={'jobId': 'j1'})['Item']
-    assert job['status'] == 'failed' and 'Free plan' in job['errors'][0]['message']
-    assert ddb.Table('InventoryIQ').scan(Select='COUNT')['Count'] == 99
 
 
 def test_with_plans_on_an_item_needs_a_store(load, ddb, shop):
