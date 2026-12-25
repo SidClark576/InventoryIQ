@@ -16,11 +16,13 @@ Point Cursor AWS MCP at this profile with workspace [`.cursor/mcp.json`](../.cur
 
 ## Lambdas deployed
 
-BarcodeLookup, RestoreItem, GetTransactions, DeleteCategory, Authentication, LowItemInsight, Proxy, AddItem, GetAllItems, DeleteItem, GetCategories, DailyAlert, CascadeDeleteUser, UpdateItem, PurgeDeletedItems.
+BarcodeLookup, RestoreItem, GetTransactions, DeleteCategory, Authentication, LowItemInsight, Proxy, AddItem, GetAllItems, DeleteItem, GetCategories, DailyAlert, CascadeDeleteUser, UpdateItem, PurgeDeletedItems, BulkImport (2026-12-25).
+
+**Paused 2026-12-25:** schedule `InventoryIQ-DailyAlert`. It mailed every store's stock to one address.
 
 **Removed 2026-10-05:** Lambda `Suppliers` (deleted). Lambda `Forecast` was already absent. Source files `lambda/Suppliers.py` and `lambda/Forecast.py` are gone.
 
-**In repo, not deployed:** `Orgs`, `OrgMembers`, `OrgInvites`, `BulkImport`, `Authorizer`.
+**In repo, not deployed:** `Orgs`, `OrgMembers`, `OrgInvites`, `Authorizer`.
 
 ## DynamoDB tables deployed
 

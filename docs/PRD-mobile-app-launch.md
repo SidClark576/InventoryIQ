@@ -262,7 +262,7 @@ Each gap below names what exists today and what launch needs.
 - No version mechanism exists today. The app sends `X-Client-Version`. Below the minimum supported version, the backend returns `426`, and the app shows the forced-update screen.
 
 **10.10 Imports (Phase 0)**
-- The app sends a CSV in batches of 100 rows (`BulkImport`), so there is no upload bucket and no background job. The Lambda isn't deployed yet.
+- The app sends a CSV in batches of 100 rows (`BulkImport`), so there is no upload bucket and no background job. Live since 2026-12-25.
 
 ### R11. Edge cases
 
