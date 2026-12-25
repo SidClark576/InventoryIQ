@@ -109,11 +109,11 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 
 ### Backend (`lambda/`)
 
-- `Proxy.py` — edge auth: JWT verify, org membership check, header injection/stripping.
+- `Proxy.py` — edge auth: JWT verify, org membership check (or, with no org selected, that the `Users` row still exists), header injection/stripping.
 - `Authorizer.mjs` — API Gateway TOKEN authorizer; validates X-Session-Token JWT, no DB lookup.
 - `Authentication.mjs` — register/login/logout, JWT signing, SES password reset, AuthAttempts rate limiting (15-min lockout), SNS subscription, Sentry (`Sentry.wrapHandler`). Lowercases all emails.
 - `_org.py` — shared org/RBAC helpers: `get_membership`, `has_role`, `ROLE_RANK`, `list_user_orgs`, seat cap (`ORG_SEAT_CAP`, default 5). Imported by Proxy + org Lambdas.
-- `Orgs.py` — org CRUD: list/switch/update (`PUT /orgs/{id}`: name + store fields, owner only)/delete/transfer-owner.
+- `Orgs.py` — org CRUD: list/switch/update (`PUT /orgs/{id}`: name + store fields, owner only)/delete/transfer-owner. `POST /account/delete` (password required, shares the login lockout) calls `close_account`: one transaction removes the `Users` row and memberships and stamps `deletedAt` on stores the user owned alone. An owner with other members gets 409 until they transfer.
 - `OrgMembers.py` — member list, role change, removal.
 - `OrgInvites.py` — invite create/revoke/accept. Tokens emailed raw, stored **only as SHA-256 hash** (`inviteTokenHash` PK) — never store or log a raw invite token.
 - `_logging.py` — shared `log_json`, `capture_error` (→ Sentry), `response` (CORS envelope), `hash_user`, `plain` (Decimal → JSON int/float), `json_body` (400 `INVALID_JSON`), `number_field` (400 `INVALID_FIELD` + `field`). All Python Lambdas use these; don't hand-roll response dicts.
@@ -126,7 +126,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 - `LowItemInsight.py` — reorder insights; SNS alerts + SQS events, 24h cooldown per user.
 - `BulkImport.py` / `BulkImportAsync.py` — CSV ingest via S3 presigned URLs.
 - `BarcodeLookup.py` — barcode item lookup.
-- `CascadeDeleteUser.py` — DynamoDB Streams trigger on `Users` REMOVE; cascades deletion across all user-owned tables.
+- `CascadeDeleteUser.py` — DynamoDB Streams trigger on `Users` REMOVE. Erases the stores `close_account` marked, plus the user's invites, sessions and resets. Items and transactions in other people's stores stay, with `userID` removed (never a placeholder: `userID-index` serves rows by name). Raises on any failed step so the stream retries, then DLQ; `DELETING#<email>` rows left in `AuthAttempts` name the unfinished accounts.
 - `DailyAlert.py` — scheduled daily SNS stock summary: scans `Organizations`, one `orgID-index` query per live org, one combined email; health score = `round(100·(1 − (out + 0.4·low)/total))` like the Insights page.
 
 ### Scripts (`scripts/`)
@@ -181,7 +181,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 8. **Idempotency:** writes honor `Idempotency-Key` — replay cached response within 24h, skip business logic.
 9. **Reserved words:** `name` is DynamoDB-reserved — alias as `#nm` in expressions.
 10. **Header reads are case-insensitive:** API Gateway lowercases headers, direct invokes may not. Use `_org.header()` or check both cases.
-11. **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser` via Streams across all user-owned tables — never delete user records casually.
+11. **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser` via Streams. Never delete the row by hand, also not for an emailed request: it leaves the memberships and store behind. Use `Orgs.close_account(email)`.
 12. **Invite tokens:** generate with `secrets.token_urlsafe(32)`, store/lookup only the SHA-256 hash. Raw token appears once, in the invite email.
 
 ### C. Frontend

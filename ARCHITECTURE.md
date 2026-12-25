@@ -132,7 +132,8 @@ sufficiency: that's a second, per-request check.
 - **Soft-deletes:** `DeleteItem` sets `deletedAt`/`deletedBy`, never purges.
   Reads filter `deletedAt`. `PurgeDeletedItems` sweeps after 30 days.
 - **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser`
-  via DynamoDB Streams across all user-owned tables.
+  via DynamoDB Streams. It erases the stores the user owned alone; rows in
+  other people's stores stay, with `userID` removed.
 - **Scheduled jobs:** `DailyAlert.py` (daily SNS stock summary),
   `PurgeDeletedItems.py` (30-day sweep).
 - **Error tracking:** Sentry via `_logging.capture_error` (Python) /

@@ -185,9 +185,13 @@ def _handle(event, context, rid):
     role = None
     if org_id:
         member = _org.get_membership(org_id, user_id)
+        if not member and not _org.user_exists(user_id):
+            return _unauthorized('Invalid or expired session', origin)  # deleted account: the client signs out
         if not member:
             return _forbidden('Not a member of the selected organization', origin)
         role = member.get('role')
+    elif not _org.user_exists(user_id):
+        return _unauthorized('Invalid or expired session', origin)
 
     return send(event, path, method, user_id=user_id, origin=origin, org_id=org_id, role=role, rid=rid)
 

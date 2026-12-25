@@ -44,6 +44,7 @@ try:
         sentry_sdk.init(
             dsn=_dsn,
             integrations=[AwsLambdaIntegration()],
+            include_local_variables=False,  # stack-frame locals hold passwords and password hashes
             before_send=_scrub_event,
             before_send_transaction=_scrub_event,  # guard: tracing is off, scrub if re-enabled
         )

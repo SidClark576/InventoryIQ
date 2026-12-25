@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BuildingsIcon, CaretUpDownIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretUpDownIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon, TrashIcon } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import type { OrgRecord } from "@/api";
 import { useOverlayHistory } from "@/hooks/use-overlay-history";
@@ -29,6 +29,7 @@ type AccountMenuProps = {
   email: string;
   loggingOut: boolean;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   /** Sidebar trigger fills the width and opens upward. */
   variant?: "header" | "sidebar";
   /** Organization choices, shown in the menu where the sidebar switcher is hidden. */
@@ -49,11 +50,13 @@ export function AccountActions({
   email,
   loggingOut,
   onLogout,
+  onDeleteAccount,
   orgPicker,
 }: {
   email: string;
   loggingOut: boolean;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   orgPicker?: OrgPicker;
 }) {
   const { theme = "system", setTheme } = useTheme();
@@ -101,6 +104,15 @@ export function AccountActions({
         <SignOutIcon />
         Log out
       </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-11 justify-start text-destructive hover:text-destructive"
+        onClick={onDeleteAccount}
+      >
+        <TrashIcon />
+        Delete account
+      </Button>
     </div>
   );
 }
@@ -109,6 +121,7 @@ export function AccountMenu({
   email,
   loggingOut,
   onLogout,
+  onDeleteAccount,
   variant = "header",
   orgPicker,
 }: AccountMenuProps) {
@@ -182,6 +195,10 @@ export function AccountMenu({
         <DropdownMenuItem disabled={loggingOut} onClick={onLogout}>
           <SignOutIcon />
           Log out
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDeleteAccount}>
+          <TrashIcon />
+          Delete account
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

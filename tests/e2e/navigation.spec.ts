@@ -47,9 +47,9 @@ test.describe('Navigation', () => {
   })
 
   test('Team appears in the nav only when organizations load', async ({ authenticatedPage: page }) => {
-    const orgsResponse = page.waitForResponse(/\/proxy\/orgs/)
-    await page.goto('/today')
-    const res = await orgsResponse
+    // Listen only once the new page is in: the old page's response loses its body when it unloads.
+    await page.goto('/today', { waitUntil: 'commit' })
+    const res = await page.waitForResponse(/\/proxy\/orgs/)
     const orgs = res.ok() ? (((await res.json()) as { orgs?: unknown[] }).orgs?.length ?? 0) : 0
     const team = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Team' })
     if (orgs > 0) await expect(team).toBeVisible({ timeout: 15000 })

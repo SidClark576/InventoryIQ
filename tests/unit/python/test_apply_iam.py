@@ -25,6 +25,7 @@ ORG_USES = {
     'Organizations': ('_org._orgs', '_org.ORGS_TABLE', 'list_user_orgs'),
     'OrgMembers': ('_org._members', '_org.MEMBERS_TABLE', 'get_membership', 'require_member', 'list_user_orgs'),
     'OrgInvites': ('_org._invites', '_org.INVITES_TABLE'),
+    'Users': ('_org._users', '_org.USERS_TABLE', 'user_exists'),
 }
 TABLE_DEFAULT = re.compile(r"""(?:environ\.get\('\w+',\s*|process\.env\.\w+\s*\|\|\s*)['"](\w+)['"]""")
 

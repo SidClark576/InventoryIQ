@@ -19,7 +19,9 @@
       "Effect": "Allow",
       "Action": [
         "dynamodb:Query",
-        "dynamodb:BatchWriteItem"
+        "dynamodb:BatchWriteItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem"
       ],
       "Resource": [
         "arn:aws:dynamodb:${Region}:${AccountId}:table/InventoryIQ",
@@ -31,10 +33,13 @@
       "Effect": "Allow",
       "Action": [
         "dynamodb:Scan",
-        "dynamodb:BatchWriteItem"
+        "dynamodb:Query",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:UpdateItem"
       ],
       "Resource": [
-        "arn:aws:dynamodb:${Region}:${AccountId}:table/InventoryTransactions"
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/InventoryTransactions",
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/InventoryTransactions/index/*"
       ]
     },
     {
@@ -68,6 +73,45 @@
       ],
       "Resource": [
         "arn:aws:dynamodb:${Region}:${AccountId}:table/PasswordResets"
+      ]
+    },
+    {
+      "Sid": "Organizations",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:Scan",
+        "dynamodb:GetItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Organizations"
+      ]
+    },
+    {
+      "Sid": "OrgMembers",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:Query",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:DeleteItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers",
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers/index/*"
+      ]
+    },
+    {
+      "Sid": "OrgInvites",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:Query",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:DeleteItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgInvites",
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgInvites/index/*"
       ]
     },
     {

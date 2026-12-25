@@ -12,6 +12,7 @@ import _logging
 ORGS_TABLE    = os.environ.get('ORGS_TABLE',    'Organizations')
 MEMBERS_TABLE = os.environ.get('MEMBERS_TABLE', 'OrgMembers')
 INVITES_TABLE = os.environ.get('INVITES_TABLE', 'OrgInvites')
+USERS_TABLE   = os.environ.get('USERS_TABLE',   'Users')
 
 SEAT_CAP = int(os.environ.get('ORG_SEAT_CAP', '5'))
 
@@ -22,6 +23,7 @@ _ddb = boto3.resource('dynamodb')
 _orgs    = _ddb.Table(ORGS_TABLE)
 _members = _ddb.Table(MEMBERS_TABLE)
 _invites = _ddb.Table(INVITES_TABLE)
+_users   = _ddb.Table(USERS_TABLE)
 
 
 def normalize_email(email):
@@ -33,6 +35,11 @@ def header(headers, name):
     headers = headers or {}
     return (headers.get(name) or headers.get(name.title()) or
             headers.get(name.upper()) or '').strip()
+
+
+def user_exists(user_id):
+    """False once the account is deleted: its token stays validly signed until it expires."""
+    return 'Item' in _users.get_item(Key={'Email': user_id}, ProjectionExpression='Email', ConsistentRead=True)
 
 
 def get_membership(org_id, user_id):

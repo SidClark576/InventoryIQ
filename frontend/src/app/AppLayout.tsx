@@ -32,6 +32,7 @@ import {
 import { InventoryProvider, useInventory } from "@/app/inventory-store";
 import { canEditRole } from "@/lib/org-shell";
 import { AccountActions, AccountMenu } from "@/components/account-menu";
+import { DeleteAccountDialog } from "@/components/delete-account-dialog";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { dropOverlayHistoryFlag, useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Label } from "@/components/ui/label";
@@ -111,6 +112,7 @@ export function AppLayout() {
   const [orgEpoch, setOrgEpoch] = useState(0);
   const [switching, setSwitching] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const refreshOrgs = useCallback(async () => {
     try {
@@ -162,6 +164,12 @@ export function AppLayout() {
     [orgs, refreshOrgs, switching],
   );
 
+  const leave = useCallback(() => {
+    clearSession();
+    if (isLocalPreview()) setLocalLogout();
+    navigate("/login", { replace: true });
+  }, [navigate]);
+
   const logout = useCallback(async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -176,10 +184,8 @@ export function AppLayout() {
         // Network error on logout is non-fatal — always clear local session
       }
     }
-    clearSession();
-    if (isLocalPreview()) setLocalLogout();
-    navigate("/login", { replace: true });
-  }, [loggingOut, navigate]);
+    leave();
+  }, [loggingOut, leave]);
 
   const shell = useMemo<OrgShellContextValue>(() => {
     const canEdit = canEditRole(currentRoleOf(orgs), orgs.length);
@@ -190,6 +196,7 @@ export function AppLayout() {
     email,
     loggingOut,
     onLogout: () => void logout(),
+    onDeleteAccount: () => setDeleting(true),
   };
 
   return (
@@ -246,12 +253,16 @@ export function AppLayout() {
           </div>
           <TabBar
             showTeam={orgs.length > 0}
-            email={email}
-            loggingOut={loggingOut}
-            onLogout={() => void logout()}
+            {...account}
             orgs={orgs}
             switching={switching}
             onSwitch={(id) => void changeOrg(id)}
+          />
+          <DeleteAccountDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            onOwnerChanged={refreshOrgs}
+            onDeleted={leave}
           />
         </div>
       </InventoryProvider>
@@ -401,6 +412,7 @@ function TabBar({
   email,
   loggingOut,
   onLogout,
+  onDeleteAccount,
   orgs,
   switching,
   onSwitch,
@@ -409,6 +421,7 @@ function TabBar({
   email: string;
   loggingOut: boolean;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   orgs: OrgRecord[];
   switching: boolean;
   onSwitch: (orgID: string) => void;
@@ -538,6 +551,10 @@ function TabBar({
               email={email}
               loggingOut={loggingOut}
               onLogout={onLogout}
+              onDeleteAccount={() => {
+                setMoreOpen(false);
+                onDeleteAccount();
+              }}
               orgPicker={{
                 orgs,
                 current: getCurrentOrg(),

@@ -208,6 +208,7 @@ def test_routes_table_is_shared_with_proxy():
 def test_proxy_serves_routes_through_in_process_invoke_by_default(monkeypatch):
     from conftest import jwt_for
     proxy = _fresh_setup(monkeypatch)
+    monkeypatch.setattr(proxy._org, 'user_exists', lambda _user_id: True)
     assert os.environ['PROXY_MODE'] == 'invoke' and proxy.PROXY_MODE == 'invoke'
     calls, real = [], local_api.handler
 
