@@ -23,9 +23,6 @@ LOGIN_FILE = local_api.ROOT / '.local' / 'test-login.json'
 TABLES = Path(__file__).resolve().parent / 'local' / 'tables.json'
 OWNER = 'owner@panindo.local'
 STAFF = 'staff@panindo.local'
-# Not live: ImportJobs is named in BulkImport*.py (IMPORT_JOBS_TABLE) but has no table in AWS.
-IMPORT_JOBS = {'TableName': 'ImportJobs', 'KeySchema': [{'AttributeName': 'jobId', 'KeyType': 'HASH'}],
-               'AttributeDefinitions': [{'AttributeName': 'jobId', 'AttributeType': 'S'}]}
 
 # (name, category, price, quantity, lowStockThreshold): a sari-sari store; some low, three out of stock.
 ITEMS = [
@@ -69,11 +66,10 @@ def _password():
 
 def create_aws(session):
     ddb = session.client('dynamodb')
-    for t in json.loads(TABLES.read_text())['tables'] + [IMPORT_JOBS]:
+    for t in json.loads(TABLES.read_text())['tables']:
         spec = {k: v for k, v in t.items() if v or k != 'GlobalSecondaryIndexes'}
         ddb.create_table(BillingMode='PAY_PER_REQUEST', **spec)
     env = local_api.AWS_ENV
-    session.client('s3').create_bucket(Bucket=env['IMPORT_BUCKET'])
     session.client('sns').create_topic(Name=env['SNS_TOPIC_ARN'].rsplit(':', 1)[1])
     queue_url = session.client('sqs').create_queue(QueueName=env['SQS_QUEUE_URL'].rsplit('/', 1)[1])['QueueUrl']
     if queue_url != env['SQS_QUEUE_URL']:

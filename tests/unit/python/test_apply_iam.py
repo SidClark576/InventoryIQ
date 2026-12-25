@@ -16,7 +16,7 @@ sys.path.insert(0, str(LAMBDA))
 import _routes  # noqa: E402
 import apply_iam  # noqa: E402
 
-FUNCTIONS = sorted({m for _, _, m in _routes.ROUTES} - {'BulkImport'} | {
+FUNCTIONS = sorted({m for _, _, m in _routes.ROUTES} | {
     'Authentication', 'CascadeDeleteUser', 'DailyAlert', 'Proxy', 'PurgeDeletedItems'})
 DLQ_TARGETS = ('DailyAlert', 'LowItemInsight', 'PurgeDeletedItems')
 TRACED = 'Proxy'
@@ -59,7 +59,7 @@ def _tables(name):
 
 def test_one_policy_per_deployed_function():
     assert sorted(p.stem for p in apply_iam.IAM_DIR.glob('*.json')) == FUNCTIONS
-    assert len(FUNCTIONS) == 19
+    assert len(FUNCTIONS) == 20
 
 
 def test_no_wildcard_or_forbidden_actions():
@@ -126,8 +126,8 @@ def test_table_regex_sees_the_org_tables():
 def test_proxy_invokes_exactly_the_deployed_route_modules():
     invoke = [s for s in _policy('Proxy')['Statement'] if 'lambda:InvokeFunction' in _as_list(s['Action'])]
     fns = {r.rsplit(':', 1)[-1] for s in invoke for r in _as_list(s['Resource'])}
-    assert fns == {m for _, _, m in _routes.ROUTES} - {'BulkImport'}
-    assert len(fns) == 14
+    assert fns == {m for _, _, m in _routes.ROUTES}
+    assert len(fns) == 15
 
 
 # AC3-AC7 (moto) ----------------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def test_apply_deletes_dlq_triggers_creates_roles_and_switches(aws):
         doc = aws['iam'].get_role_policy(RoleName=f'panindo-{name}', PolicyName='least-privilege')['PolicyDocument']
         assert '${' not in json.dumps(doc)
     assert apply_iam.main(['--apply']) == 0  # idempotent re-run
-    assert len(_new_roles(aws)) == 19 and _mapped(aws) == ['CascadeDeleteUser']
+    assert len(_new_roles(aws)) == 20 and _mapped(aws) == ['CascadeDeleteUser']
 
 
 def test_only_touches_one_function(aws):
@@ -201,6 +201,13 @@ def test_only_touches_one_function(aws):
     assert _new_roles(aws) == ['panindo-DailyAlert']
     assert _mapped(aws) == ['CascadeDeleteUser', 'LowItemInsight', 'PurgeDeletedItems']
     assert _roles(aws)['AddItem'] == aws['old']
+
+
+def test_a_function_not_created_yet_still_gets_its_role(aws, capsys):
+    aws['lambda'].delete_function(FunctionName='BulkImport')
+    assert apply_iam.main(['--apply', '--only', 'BulkImport']) == 0
+    assert _new_roles(aws) == ['panindo-BulkImport']
+    assert 'skip switch BulkImport' in capsys.readouterr().out
 
 
 def test_live_apply_or_rollback_without_rollout_live_exits_2(aws, monkeypatch):

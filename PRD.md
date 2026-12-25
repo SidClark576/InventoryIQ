@@ -81,8 +81,7 @@ surface before a stockout happens.
   same transaction as the item write.
 - The insights page computes low-stock and reorder signals from current
   inventory, not from a separate forecast screen.
-- CSV bulk import runs via S3 presigned URLs, with an async path for large
-  files (`BulkImportAsync.py`).
+- CSV import sends a file's rows in batches of 100 (`BulkImport.py`).
 - Deleting a user cascades deletion across all their owned data via
   DynamoDB Streams (`CascadeDeleteUser`).
 

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { DownloadSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { ApiError, bulkImport, getImportJob, uploadImportCSV } from "@/api";
+import { ApiError, bulkImport } from "@/api";
+import { useOrgShell } from "@/app/AppLayout";
 import { useInventory } from "@/app/inventory-store";
 import { TEXT_LINK_CLASS } from "@/components/text-link";
 import {
@@ -11,26 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { parseCsv } from "@/lib/csv";
+import { parseCsv, type CsvRow } from "@/lib/csv";
+import { importRows, type RowError } from "@/lib/import-rows";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/errors";
 import { isNativeApp } from "@/native-app";
 
-type RowError = { row?: unknown; field?: unknown; message?: unknown };
-
-// Files up to this many rows go through POST /items/import; larger ones upload to S3 and run as a job.
-const INLINE_ROW_LIMIT = 100;
-const POLL_MS = 3000;
-
-function asNumber(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-
-function asErrors(value: unknown): RowError[] {
-  return Array.isArray(value)
-    ? value.filter((row): row is RowError => Boolean(row) && typeof row === "object")
-    : [];
-}
+const MAX_ROWS = 5000;
 
 /** 403/404 mean the import routes are not deployed for this API stage. */
 export function isUnavailable(err: unknown): boolean {
@@ -55,21 +43,13 @@ type ImportDialogProps = {
 };
 
 export function ImportDialog({ open, onOpenChange, onUnavailable }: ImportDialogProps) {
-  const { reloadItems, invalidateTransactions } = useInventory();
+  const { items, reloadItems, invalidateTransactions } = useInventory();
+  const { plan } = useOrgShell();
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState(0);
   const [errors, setErrors] = useState<RowError[]>([]);
   const [done, setDone] = useState("");
-  const gen = useRef(0);
-  const timer = useRef<number | null>(null);
-
-  function cancelPolling() {
-    gen.current += 1;
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
-  }
-
-  useEffect(() => cancelPolling, []);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -79,100 +59,71 @@ export function ImportDialog({ open, onOpenChange, onUnavailable }: ImportDialog
     setDone("");
   }, [open]);
 
-  /** `jobFailed`: the background job itself stopped, so whatever was imported so far is partial. */
-  function finish(inserted: number, failed: number, rowErrors: unknown, jobFailed = false) {
-    setProgress(100);
-    setStatus(jobFailed ? "Import stopped" : "Done");
-    setErrors(asErrors(rowErrors).slice(0, 20));
-    const summary = `Imported ${inserted} item${inserted === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}.`;
-    setDone(summary);
-    if (jobFailed) toast.error("Import stopped before it finished", { description: summary });
-    else if (inserted === 0 && failed > 0) toast.error(summary);
-    else toast.success(summary);
-    void reloadItems();
-    invalidateTransactions();
+  /** What is wrong with the whole file, checked before anything is sent. */
+  function problemWith(rows: readonly CsvRow[]): string | null {
+    if (rows.length === 0) return "That file has no rows to import.";
+    if (!("name" in rows[0]!.cells)) return 'No "name" column found. The first line must list the columns, as in the template.';
+    if (rows.length > MAX_ROWS) return `That file has ${rows.length} rows. Split it into files of up to ${MAX_ROWS}.`;
+    if (plan && plan.items !== null && items.length + rows.length > plan.items) {
+      return `That file has ${rows.length} rows, and your plan has room for ${Math.max(0, plan.items - items.length)} more items. Nothing was imported.`;
+    }
+    return null;
   }
 
-  function fail(err: unknown) {
+  async function handleFile(file: File | undefined) {
+    if (!file || busy) return;
+    setErrors([]);
+    setDone("");
     setProgress(0);
-    if (isUnavailable(err)) {
+    const rows = parseCsv(await file.text());
+    const problem = problemWith(rows);
+    if (problem) {
+      setStatus(problem);
+      return;
+    }
+    setBusy(true);
+    setStatus(`Importing ${rows.length} rows…`);
+    const result = await importRows(rows, bulkImport, (sent) => {
+      setProgress(Math.round((sent / rows.length) * 100));
+      setStatus(`Imported ${sent} of ${rows.length} rows…`);
+    });
+    setBusy(false);
+    if (result.stopped && result.done === 0 && isUnavailable(result.stopped)) {
       setStatus("Import isn't available on this workspace yet. Add items one at a time for now.");
       onUnavailable();
       return;
     }
-    setStatus(`Error: ${errorText(err, "Import failed")}`);
-  }
-
-  async function poll(run: number, jobId: string, total: number): Promise<void> {
-    if (run !== gen.current) return;
-    try {
-      const job = await getImportJob(jobId);
-      if (run !== gen.current) return;
-      const imported = asNumber(job.done);
-      const failed = asNumber(job.failed);
-      setProgress(Math.min(99, total > 0 ? Math.round(((imported + failed) / total) * 80) + 20 : 20));
-      setStatus(`Processing ${imported + failed} of ${asNumber(job.total) || total}…`);
-      if (job.status === "failed") {
-        finish(imported, failed, job.errors, true);
-        return;
-      }
-      if (job.status === "completed") {
-        finish(imported, failed, job.errors);
-        return;
-      }
-      timer.current = window.setTimeout(() => void poll(run, jobId, total), POLL_MS);
-    } catch (err: unknown) {
-      if (run === gen.current) fail(err);
-    }
-  }
-
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
-    cancelPolling();
-    const run = gen.current;
-    setErrors([]);
-    setDone("");
-    const rows = parseCsv(await file.text());
-    if (run !== gen.current) return;
-    if (rows.length === 0) {
-      setStatus("That file has no rows to import.");
+    const failed = result.errors.length;
+    const summary = `Imported ${result.inserted} item${result.inserted === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}.`;
+    setErrors(result.errors.slice(0, 20));
+    void reloadItems();
+    invalidateTransactions();
+    if (result.stopped) {
+      const reason = result.stopped instanceof TypeError ? "no connection" : errorText(result.stopped, "import failed");
+      setStatus(`Stopped after ${result.done} of ${rows.length} rows (${reason.replace(/\.$/, "")}). Check Stock, then import a file with only the missing rows.`);
+      if (result.inserted > 0) setDone(summary);
+      toast.error("Import stopped before it finished", { description: summary });
       return;
     }
-    try {
-      if (rows.length <= INLINE_ROW_LIMIT) {
-        setStatus(`Importing ${rows.length} rows…`);
-        setProgress(50);
-        const result = await bulkImport(rows);
-        if (run === gen.current) finish(asNumber(result.inserted), asNumber(result.failed), result.errors);
-        return;
-      }
-      setStatus("Uploading…");
-      setProgress(10);
-      const jobId = await uploadImportCSV(file);
-      if (run !== gen.current) return;
-      if (jobId === null || jobId === undefined || jobId === "") throw new Error("Import job was not created");
-      setStatus("Processing in the background…");
-      setProgress(20);
-      await poll(run, String(jobId), rows.length);
-    } catch (err: unknown) {
-      if (run === gen.current) fail(err);
-    }
+    setStatus("Done");
+    setDone(summary);
+    if (result.inserted === 0) toast.error(summary);
+    else toast.success(summary);
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) cancelPolling();
-        onOpenChange(next);
+        if (!busy) onOpenChange(next); // closing halfway would leave part of the file out
       }}
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Import items</DialogTitle>
           <DialogDescription>
-            Columns: name, category, quantity, price, lowStockThreshold, barcode. Up to {INLINE_ROW_LIMIT} rows import
-            right away; bigger files run in the background.
+            Columns: name, category, quantity, price, lowStockThreshold, barcode. Only name is required. Each row becomes
+            a new item.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
@@ -207,6 +158,7 @@ export function ImportDialog({ open, onOpenChange, onUnavailable }: ImportDialog
               type="file"
               accept=".csv,text/csv"
               className="sr-only"
+              disabled={busy}
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 // Clear the input so picking the same file again (e.g. after fixing it) fires change.
@@ -231,9 +183,9 @@ export function ImportDialog({ open, onOpenChange, onUnavailable }: ImportDialog
           ) : null}
           {errors.length ? (
             <div id="import-errors" className="max-h-32 overflow-y-auto text-xs text-destructive">
-              {errors.map((rowError, index) => (
-                <p key={`${String(rowError.row)}-${index}`}>
-                  Row {String(rowError.row ?? "")} — {String(rowError.field ?? "")}: {String(rowError.message ?? "")}
+              {errors.map((error) => (
+                <p key={`${error.line}-${error.field}`}>
+                  Line {error.line}: {error.field} {error.message}.
                 </p>
               ))}
             </div>

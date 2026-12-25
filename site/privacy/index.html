@@ -90,25 +90,22 @@
           <h2 id="collect-h">3. What we collect</h2>
           <dl>
             <dt>Account data</dt>
-            <dd>Your email address and password. We never store your password itself, only a salted hash of it. If you sign in with Google, we receive your name and email address from Google.</dd>
+            <dd>Your email address and password. We never store your password itself, only a salted hash of it.</dd>
 
             <dt>Store (organization) data</dt>
-            <dd>Your store's name, the email address and role of each member, and pending invitations, including the email address someone was invited with.</dd>
+            <dd>Your store's name, type, country, and currency, the email address and role of each member, and pending invitations, including the email address someone was invited with.</dd>
 
             <dt>Inventory data</dt>
-            <dd>The items you add: names, quantities, prices, categories, barcodes, and low-stock thresholds.</dd>
+            <dd>The items you add: names, descriptions, quantities, prices, categories, barcodes, expiry dates, and low-stock levels.</dd>
 
             <dt>Activity log</dt>
-            <dd>Every stock change, with the email of the person who made it and when. For stock counts, we also keep the time shown on the device that made the count.</dd>
+            <dd>Every stock change, with the email of the person who made it and when.</dd>
 
             <dt>Device and technical data</dt>
-            <dd>Your IP address and browser or device user agent, recorded in server logs and session records; push notification tokens, so we can send alerts to your device; and the app version you're using.</dd>
+            <dd>Your IP address and browser or device user agent, recorded in server logs and session records.</dd>
 
-            <dt>Crash reports</dt>
-            <dd>When the app or our servers hit an error, technical details about it are sent to Sentry so we can fix it.</dd>
-
-            <dt>Product analytics</dt>
-            <dd>We use PostHog to count how features are used (for example, how long it takes to go from a scan to a saved stock change). We do not put personal data in these event properties.</dd>
+            <dt>Error reports</dt>
+            <dd>When our servers hit an error, technical details about it are sent to Sentry so we can fix it.</dd>
 
             <dt>Advertising data (Free plan, Android app only)</dt>
             <dd>Google shows the ad and collects your phone's advertising ID, IP address, approximate location based on it, basic diagnostic data, and how you interact with the ad. We don't receive or store this. You can reset or delete the advertising ID in your phone's settings, under Google, then Ads.</dd>
@@ -128,13 +125,12 @@
           <ul>
             <li><strong>To provide the service:</strong> your account, your stores, your inventory, syncing across devices, and the activity log.</li>
             <li><strong>Security and abuse prevention:</strong> tracking failed sign-in attempts and applying rate limits.</li>
-            <li><strong>Transactional emails:</strong> email verification, password resets, invitations, and low-stock alerts if you turn them on.</li>
-            <li><strong>Push alerts</strong> you opt into, such as low-stock warnings.</li>
-            <li><strong>Product improvement:</strong> crash reports and usage analytics.</li>
+            <li><strong>Transactional emails:</strong> password resets and store invitations.</li>
+            <li><strong>Fixing problems:</strong> error reports from our servers.</li>
             <li><strong>Ads on the Free plan:</strong> one ad on the Today screen of the Android app pays for the Free plan. Pro and Business have none.</li>
             <li><strong>Billing status:</strong> knowing which plan your store is on and when it renews.</li>
           </ul>
-          <p>We process this information to perform our agreement with you (the <a href="/terms/">Terms of Service</a>), for our legitimate interest in keeping the service secure and working well, to meet legal obligations, and, for optional alerts, with your consent, which you can withdraw in the app's settings at any time.</p>
+          <p>We process this information to perform our agreement with you (the <a href="/terms/">Terms of Service</a>), for our legitimate interest in keeping the service secure and working well, to meet legal obligations, and, for ads where the law requires it, with your consent, which you can change on the app's Plan screen at any time.</p>
         </section>
 
         <section id="share" aria-labelledby="share-h">
@@ -144,12 +140,12 @@
             <table>
               <thead><tr><th scope="col">Provider</th><th scope="col">What they do</th></tr></thead>
               <tbody>
-                <tr><th scope="row">Amazon Web Services</th><td>Hosting in the United States (us-east-1 region), database, sign-in (Amazon Cognito), email delivery (Amazon SES), and push delivery (Amazon SNS)</td></tr>
-                <tr><th scope="row">Google</th><td>Google Play purchases, Google sign-in, and push notifications to Android phones (Firebase Cloud Messaging)</td></tr>
+                <tr><th scope="row">Amazon Web Services</th><td>Hosting in the United States (us-east-1 region), database, and email delivery (Amazon SES)</td></tr>
+                <tr><th scope="row">Google</th><td>Google Play purchases, and the barcode scanner in the Android app</td></tr>
                 <tr><th scope="row">Google AdMob</th><td>The ad on the Free plan in the Android app. Where the law requires it, the app asks for your consent first.</td></tr>
-                <tr><th scope="row">Sentry</th><td>Crash and error reports</td></tr>
-                <tr><th scope="row">PostHog</th><td>Product analytics, without personal data in event properties</td></tr>
-                <tr><th scope="row">Netlify</th><td>Hosting this website</td></tr>
+                <tr><th scope="row">Sentry</th><td>Error reports from our servers</td></tr>
+                <tr><th scope="row">Cloudflare</th><td>Hosting this website and the web app, and forwarding email sent to support@panindo.app</td></tr>
+                <tr><th scope="row">jsDelivr</th><td>Delivers the barcode scanner to the web app. It receives your IP address when you open the scanner.</td></tr>
                 <tr><th scope="row">Open Food Facts and UPCItemDB</th><td>Product name lookups. They receive barcode numbers only.</td></tr>
               </tbody>
             </table>
@@ -180,7 +176,7 @@
                 <tr><th scope="row">Your account and store data</th><td>As long as your account exists</td></tr>
                 <tr><th scope="row">Deleted items</th><td>Recoverable for 30 days, then permanently purged</td></tr>
                 <tr><th scope="row">Account deletion</th><td>Completed within 30 days of your request</td></tr>
-                <tr><th scope="row">Server logs</th><td>30 days</td></tr>
+                <tr><th scope="row">Server logs</th><td>7 days</td></tr>
                 <tr><th scope="row">Backups</th><td>Up to 35 days</td></tr>
                 <tr><th scope="row">Failed sign-in records</th><td>15 minutes</td></tr>
                 <tr><th scope="row">Password reset links</th><td>Expire after 1 hour</td></tr>
@@ -218,7 +214,7 @@
           <h3>If you're in the United States</h3>
           <p>You can ask to access, correct, or delete your personal information. We won't treat you differently, charge you more, or give you a worse service for exercising these rights.</p>
           <h3>How to exercise them</h3>
-          <p>Many of these you can do yourself in the app's settings: edit your details, export your store's inventory to CSV, turn alerts off, or <a href="/delete-account/">delete your account</a>. For anything else, email <a href="mailto:support@panindo.app">support@panindo.app</a> from the email address on your account so we can confirm it's you.</p>
+          <p>Many of these you can do yourself in the app: export your stock list to CSV, or <a href="/delete-account/">delete your account</a>. For anything else, email <a href="mailto:support@panindo.app">support@panindo.app</a> from the email address on your account so we can confirm it's you.</p>
         </section>
 
         <section id="children" aria-labelledby="children-h">

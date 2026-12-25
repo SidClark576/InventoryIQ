@@ -33,14 +33,18 @@ function splitLine(line: string): string[] {
   return [...cells, cell.trim()];
 }
 
-/** Header row becomes keys; blank lines are skipped. */
-export function parseCsv(text: string): Record<string, string>[] {
-  const lines = text.replace(/\r/g, "").split("\n").filter((line) => line.trim() !== "");
-  const [headerLine, ...body] = lines;
-  if (!headerLine) return [];
-  const header = splitLine(headerLine);
-  return body.map((line) => {
-    const values = splitLine(line);
-    return Object.fromEntries(header.map((key, index) => [key, values[index] ?? ""]));
-  });
+export type CsvRow = { /** Line number in the file, from 1. */ line: number; cells: Record<string, string> };
+
+/** Header row becomes keys; empty lines (also Excel's ",,,") are skipped. */
+export function parseCsv(text: string): CsvRow[] {
+  const [header, ...body] = text
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line, index) => ({ line: index + 1, values: splitLine(line) }))
+    .filter(({ values }) => values.some((value) => value !== ""));
+  if (!header) return [];
+  return body.map(({ line, values }) => ({
+    line,
+    cells: Object.fromEntries(header.values.map((key, index) => [key, values[index] ?? ""])),
+  }));
 }

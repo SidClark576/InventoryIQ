@@ -78,7 +78,7 @@ the store's plan (`PLANS` in `_org.py`; switched on by `PLANS_ON=1`). Role is lo
 **Backend Lambda catalog:** see `AGENTS.md` §2 for the full annotated list
 (`AddItem.py`, `GetAllItems.py`, `UpdateItem.py`, `DeleteItem.py`/
 `RestoreItem.py`/`PurgeDeletedItems.py`, `GetCategories.py`,
-`GetTransactions.py`, `LowItemInsight.py`, `BulkImport*.py`,
+`GetTransactions.py`, `LowItemInsight.py`, `BulkImport.py`,
 `BarcodeLookup.py`, `CascadeDeleteUser.py`, `DailyAlert.py`,
 `Orgs.py`, `OrgMembers.py`, `OrgInvites.py`, `_org.py`, `_logging.py`).
 
