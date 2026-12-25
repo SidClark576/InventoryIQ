@@ -23,7 +23,6 @@ export function SyncBanner({ canEdit }: { canEdit: boolean }) {
   const discard = (change: StockChange) => {
     queue.remove(change.key);
     toast(`${change.name}: change discarded`, {
-      id: change.key,
       action: { label: "Undo", onClick: () => queue.putBack(change) },
       duration: 10_000,
     });

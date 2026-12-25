@@ -112,6 +112,7 @@ describe("createOutbox", () => {
     outbox.remove(other.key);
     assert.deepEqual(outbox.list(), []);
     outbox.putBack(refused!);
+    outbox.putBack(refused!);
     assert.deepEqual(reopen().list(), [refused], "a discard taken back is stored again, still waiting for the user");
     const before = sent.length;
     await outbox.flush();

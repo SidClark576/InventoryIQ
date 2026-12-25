@@ -149,7 +149,7 @@ export function createOutbox({ store, send, user, onChange }: OutboxOptions) {
   return {
     add,
     remove,
-    putBack: (change: StockChange) => set([...changes, change]),
+    putBack: (change: StockChange) => set([...changes.filter(({ key }) => key !== change.key), change]),
     undo,
     retry,
     drain,
