@@ -50,6 +50,16 @@
       ]
     },
     {
+      "Sid": "Users",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:ConditionCheckItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Users"
+      ]
+    },
+    {
       "Sid": "SendEmail",
       "Effect": "Allow",
       "Action": [

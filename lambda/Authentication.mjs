@@ -336,7 +336,7 @@ export const handler = Sentry.wrapHandler(async (event) => {
                 TableName: SESSIONS_TABLE,
                 Item: {
                     sessionToken,
-                    userID: email,
+                    userID: email.toLowerCase(),
                     createdAt: new Date().toISOString(),
                     expiresAt,
                     userAgent: (event.headers && (event.headers['User-Agent'] || event.headers['user-agent'] || '')).slice(0, 200)
@@ -399,7 +399,7 @@ export const handler = Sentry.wrapHandler(async (event) => {
                         TableName: PASSWORD_RESETS_TABLE,
                         Item: {
                             resetToken,
-                            userID: email,
+                            userID: email.toLowerCase(),
                             createdAt: new Date().toISOString(),
                             expiresAt: nowEpoch + RESET_TTL_SECONDS
                         }
@@ -466,21 +466,28 @@ export const handler = Sentry.wrapHandler(async (event) => {
                 return { statusCode: 400, headers, body: JSON.stringify({ message: "Reset link has expired. Please request a new one." }) };
             }
 
-            const userEmail = resetItem.userID;
+            const userEmail = resetItem.userID.toLowerCase();
 
             // Update password
             const newSalt = crypto.randomBytes(16).toString("hex");
             const newHash = hashPassword(newPassword, newSalt);
-            await docClient.send(new UpdateCommand({
-                TableName: USERS_TABLE,
-                Key: { Email: userEmail },
-                UpdateExpression: 'SET passwordHash = :h, salt = :s, updatedAt = :u',
-                ExpressionAttributeValues: {
-                    ':h': newHash,
-                    ':s': newSalt,
-                    ':u': new Date().toISOString()
-                }
-            }));
+            try {
+                await docClient.send(new UpdateCommand({
+                    TableName: USERS_TABLE,
+                    Key: { Email: userEmail },
+                    // Without this, a link used after the account is deleted would create the login again.
+                    ConditionExpression: 'attribute_exists(Email)',
+                    UpdateExpression: 'SET passwordHash = :h, salt = :s, updatedAt = :u',
+                    ExpressionAttributeValues: {
+                        ':h': newHash,
+                        ':s': newSalt,
+                        ':u': new Date().toISOString()
+                    }
+                }));
+            } catch (err) {
+                if (err.name !== 'ConditionalCheckFailedException') throw err;
+                return { statusCode: 400, headers, body: JSON.stringify({ message: "Invalid or expired reset link." }) };
+            }
 
             // Delete the used reset token
             await docClient.send(new DeleteCommand({

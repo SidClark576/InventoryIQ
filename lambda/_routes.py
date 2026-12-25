@@ -22,6 +22,8 @@ ROUTES = [
     ('GET', '/orgs', 'Orgs'),
     ('POST', '/orgs/{id}/switch', 'Orgs'),
     ('PUT', '/orgs/{id}', 'Orgs'),
+    ('POST', '/orgs/{id}/transfer-owner', 'Orgs'),
+    ('POST', '/account/delete', 'Orgs'),
     ('GET', '/orgs/{id}/members', 'OrgMembers'),
     ('POST', '/orgs/{id}/invites', 'OrgInvites'),
     ('POST', '/org-invites/{token}/accept', 'OrgInvites'),

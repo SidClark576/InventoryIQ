@@ -35,10 +35,6 @@ def test_list_user_orgs_batches_gets_and_keeps_rows(load, ddb, monkeypatch):
     from conftest import _table
     _table(ddb, 'Organizations', 'orgID')
     orgs, members = ddb.Table('Organizations'), ddb.Table('OrgMembers')
-    ddb.meta.client.update_table(  # conftest's OrgMembers has no userID-index
-        TableName='OrgMembers', AttributeDefinitions=[{'AttributeName': 'userID', 'AttributeType': 'S'}],
-        GlobalSecondaryIndexUpdates=[{'Create': {'IndexName': 'userID-index', 'Projection': {'ProjectionType': 'ALL'},
-                                                 'KeySchema': [{'AttributeName': 'userID', 'KeyType': 'HASH'}]}}])
     for i in range(130):
         orgs.put_item(Item={'orgID': f'p{i:03d}', 'name': f'Org {i}', 'memberCount': 2,
                             **({'deletedAt': 'x'} if i == 5 else {})})

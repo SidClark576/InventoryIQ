@@ -25,6 +25,16 @@
       ]
     },
     {
+      "Sid": "Users",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Users"
+      ]
+    },
+    {
       "Sid": "InvokeRoutes",
       "Effect": "Allow",
       "Action": [

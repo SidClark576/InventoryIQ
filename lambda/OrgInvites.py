@@ -206,7 +206,13 @@ def _accept(token, actor):
                 'TableName': _org.ORGS_TABLE,
                 'Key': {'orgID': {'S': org_id}},
                 'UpdateExpression': 'ADD memberCount :one',
+                'ConditionExpression': 'attribute_exists(orgID) AND attribute_not_exists(deletedAt)',
                 'ExpressionAttributeValues': {':one': {'N': '1'}}}},
+            # An account deleted a moment ago must not come back as a member.
+            {'ConditionCheck': {
+                'TableName': _org.USERS_TABLE,
+                'Key': {'Email': {'S': actor}},
+                'ConditionExpression': 'attribute_exists(Email)'}},
         ])
     except _client.exceptions.TransactionCanceledException:
         return response(409, {'error': 'Invite already used or you are already a member'})

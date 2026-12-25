@@ -433,6 +433,7 @@ export type OrgRecord = {
   orgID: string;
   name?: string;
   role?: Role | string;
+  memberCount?: number;
 };
 
 /** POST /orgs/{id}/switch and PUT /orgs/{id}: the org plus its store fields (all optional on old Lambdas). */
@@ -523,6 +524,29 @@ export async function getMembers(orgID: string): Promise<Record<string, unknown>
     {},
     'Failed to load members',
   );
+}
+
+export async function transferOwner(orgID: string, userID: string): Promise<void> {
+  await orgJson(
+    `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/transfer-owner`,
+    { method: 'POST', body: JSON.stringify({ userID }) },
+    'Failed to change the owner',
+  );
+  if (orgID === getCurrentOrg()) setCurrentRole('admin');
+}
+
+/** `eraseStores`: the stores the user was told would go; the server refuses if it would erase any other. Not checkQuota: a 429 here is the password lockout, and the server's message says so. */
+export async function deleteAccount(password: string, eraseStores: string[]): Promise<void> {
+  const { 'X-IQ-Org': _org, ...headers } = authHeaders();
+  const res = await fetch(`${CONFIG.API_ENDPOINT}/account/delete`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ password, eraseStores }),
+  });
+  check401(res);
+  if (res.ok) return;
+  const data: unknown = await res.json().catch(() => null);
+  throw new ApiError(res.status, errorField(data) || "Couldn't delete the account. Try again.");
 }
 
 export async function inviteMember(
