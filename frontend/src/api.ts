@@ -176,10 +176,11 @@ export async function authLogin(
   return { status: res.status, data };
 }
 
-export async function getAllItems(): Promise<InventoryItem[]> {
+export async function getAllItems(signal?: AbortSignal): Promise<InventoryItem[]> {
   const url = `${CONFIG.API_ENDPOINT}/items`;
   const res = await fetch(url, {
     headers: await readyHeaders(),
+    signal,
   });
 
   checkQuota(res);
@@ -196,7 +197,7 @@ export async function getAllItems(): Promise<InventoryItem[]> {
 
   if (!res.ok) {
     const errMsg = errorField(data);
-    throw new Error(errMsg || 'Failed to fetch items');
+    throw new ApiError(res.status, errMsg || 'Failed to fetch items');
   }
 
   if (Array.isArray(data)) return data as InventoryItem[];
@@ -279,6 +280,34 @@ export async function updateItem(
   }
   if (!res.ok) throw new ApiError(res.status, data.error || data.message || 'Failed to update item');
   return data as Record<string, unknown>;
+}
+
+export async function adjustStock(change: {
+  itemID: string;
+  orgID: string;
+  key: string;
+  delta: number;
+  notes: string;
+  at: string;
+}): Promise<{ item: InventoryItem | null; applied: number }> {
+  const { itemID, orgID, key, delta, notes, at } = change;
+  const headers = { ...authHeaders(), 'Idempotency-Key': key, ...(orgID ? { 'X-IQ-Org': orgID } : {}) };
+  const res = await fetch(`${CONFIG.API_ENDPOINT}/items/${encodeURIComponent(itemID)}`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ delta, notes, at }),
+    signal: requestTimeout(),
+  });
+  checkQuota(res);
+  check401(res);
+  const data = (await res.json()) as ErrorBody & { applied?: number };
+  if (!res.ok) throw new ApiError(res.status, data.error || data.message || 'Failed to save the change');
+  if (typeof data.applied !== 'number') throw new Error('Unexpected answer from the server');
+  return { item: itemFromResponse(data), applied: data.applied };
+}
+
+export function requestTimeout(): AbortSignal {
+  return AbortSignal.timeout(30_000);
 }
 
 export async function restoreItem(itemID: string): Promise<Record<string, unknown>> {

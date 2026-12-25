@@ -61,7 +61,7 @@ type AddItemFormProps = {
 };
 
 export function AddItemForm({ onDone }: AddItemFormProps) {
-  const { categories } = useInventory();
+  const { categories, offline } = useInventory();
   const { createItem } = useStockActions();
   const [draft, setDraft] = useState<Draft>(prefilled);
   // One key per form: a retry after a lost response cannot create the item twice.
@@ -229,8 +229,8 @@ export function AddItemForm({ onDone }: AddItemFormProps) {
           </p>
         ) : null}
         <div className="col-span-2 flex gap-2">
-          <Button type="submit" size="lg" className="flex-1" disabled={saving}>
-            {saving ? "Adding…" : "Add item"}
+          <Button type="submit" size="lg" className="flex-1" disabled={saving || offline}>
+            {saving ? "Adding…" : offline ? "Needs internet" : "Add item"}
           </Button>
           <Button type="button" size="lg" variant="outline" onClick={() => onDone(null)}>
             Cancel

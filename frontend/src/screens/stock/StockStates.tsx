@@ -51,12 +51,13 @@ export function NoMatches({ onClear }: { onClear: () => void }) {
 type EmptyShelfProps = {
   canEdit: boolean;
   importAvailable: boolean;
+  offline: boolean;
   onAdd: () => void;
   onScan: () => void;
   onImport: () => void;
 };
 
-export function EmptyShelf({ canEdit, importAvailable, onAdd, onScan, onImport }: EmptyShelfProps) {
+export function EmptyShelf({ canEdit, importAvailable, offline, onAdd, onScan, onImport }: EmptyShelfProps) {
   return (
     <div className="flex flex-col items-center gap-5 rounded-3xl border border-dashed border-border px-6 py-14 text-center">
       <PackageIcon className="size-8 text-muted-foreground" />
@@ -65,7 +66,7 @@ export function EmptyShelf({ canEdit, importAvailable, onAdd, onScan, onImport }
       </p>
       {canEdit ? (
         <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button type="button" size="lg" className="min-h-11" onClick={onAdd}>
+          <Button type="button" size="lg" className="min-h-11" onClick={onAdd} disabled={offline}>
             <PlusIcon />
             Add item
           </Button>
@@ -74,7 +75,7 @@ export function EmptyShelf({ canEdit, importAvailable, onAdd, onScan, onImport }
             Scan
           </Button>
           {importAvailable ? (
-            <Button type="button" variant="outline" size="lg" className="min-h-11" onClick={onImport}>
+            <Button type="button" variant="outline" size="lg" className="min-h-11" onClick={onImport} disabled={offline}>
               <UploadSimpleIcon />
               Import CSV
             </Button>

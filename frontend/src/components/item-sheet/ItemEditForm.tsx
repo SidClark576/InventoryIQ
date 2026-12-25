@@ -64,7 +64,7 @@ function changesFrom(item: InventoryItem, draft: Draft): ItemFields | string {
 }
 
 export function ItemEditForm({ item }: { item: InventoryItem }) {
-  const { categories } = useInventory();
+  const { categories, offline } = useInventory();
   const { saveFields } = useStockActions();
   const [draft, setDraft] = useState(() => draftOf(item));
   const [error, setError] = useState("");
@@ -175,8 +175,8 @@ export function ItemEditForm({ item }: { item: InventoryItem }) {
         </p>
       ) : null}
       <div className="col-span-2 flex gap-2">
-        <Button type="submit" disabled={!dirty || saving}>
-          {saving ? "Saving…" : "Save changes"}
+        <Button type="submit" disabled={!dirty || saving || offline}>
+          {saving ? "Saving…" : offline ? "Needs internet" : "Save changes"}
         </Button>
         {dirty ? (
           <Button type="button" variant="ghost" onClick={() => setDraft(draftOf(item))}>

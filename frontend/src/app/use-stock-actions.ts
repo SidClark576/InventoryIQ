@@ -10,9 +10,11 @@ import {
   type InventoryItem,
 } from "@/api";
 import { useInventory } from "@/app/inventory-store";
+import { changeNote, outbox, signedInUser } from "@/app/offline";
 import { quantityOf } from "@/lib/dashboardStats";
 import { errorText } from "@/lib/errors";
 import { reasonNote, type Reason } from "@/lib/reasons";
+import { getCurrentOrg } from "@/session";
 
 export type ItemFields = {
   name?: string;
@@ -58,8 +60,16 @@ function versionOf(item: InventoryItem): number {
  * and a 412 reloads the list so the next attempt uses the current version.
  */
 export function useStockActions() {
-  const { upsertItem, removeItems, reloadItems, invalidateTransactions, quantityQueue, serverItem, stageQuantity } =
-    useInventory();
+  const {
+    upsertItem,
+    removeItems,
+    reloadItems,
+    invalidateTransactions,
+    quantityQueue,
+    serverItem,
+    stageQuantity,
+    shownQuantity,
+  } = useInventory();
 
   const reportFailure = useCallback(
     (err: unknown, item: InventoryItem, fallback: string) => {
@@ -130,6 +140,10 @@ export function useStockActions() {
       const before = quantityOf(item);
       if (next === before) return item;
       try {
+        if (outbox) {
+          await outbox.flush();
+          if (outbox.list().some((change) => change.itemID === item.itemID && !change.problem)) return null;
+        }
         const saved = await putItem(item, { quantity: next, notes });
         if (saved && !silent) toastSaved(item, before, next, notes, undoable);
         return saved;
@@ -169,15 +183,47 @@ export function useStockActions() {
     [serverItem, putItem, toastSaved, quantityQueue, removeItems, upsertItem, reportFailure],
   );
 
+  const queueChange = useCallback(
+    (item: InventoryItem, wanted: number, reason: Reason | null) => {
+      const itemID = item.itemID;
+      if (!outbox || !itemID) return;
+      const queue = outbox;
+      const delta = Math.max(-shownQuantity(itemID), wanted);
+      if (!delta) return;
+      const name = nameOf(item);
+      const change = queue.add({ user: signedInUser(), orgID: getCurrentOrg(), itemID, name, reason: reason ?? "", delta });
+      if (!change.delta) {
+        toast.dismiss(change.key);
+        return;
+      }
+      const after = shownQuantity(itemID);
+      const undo = () => {
+        queue.undo(change);
+        toast.success(`${name} is back to ${shownQuantity(itemID)}`);
+      };
+      toast.success(`${name}: ${after - change.delta} → ${after}`, {
+        id: change.key,
+        description: changeNote(change),
+        action: { label: "Undo", onClick: undo },
+        duration: UNDO_TOAST_MS,
+      });
+    },
+    [shownQuantity],
+  );
+
   /** The cached number moves now; taps on one item with the same reason merge into one save ~1 s later. */
   const setQuantityOptimistic = useCallback(
     (item: InventoryItem, delta: number, reason: Reason | null = null) => {
       const id = item.itemID;
       if (!id || !delta) return;
+      if (outbox) {
+        queueChange(item, delta, reason);
+        return;
+      }
       stageQuantity(id, delta);
       quantityQueue.tap(id, delta, reason ?? "", (total) => saveBatch(id, total, reason));
     },
-    [stageQuantity, quantityQueue, saveBatch],
+    [queueChange, stageQuantity, quantityQueue, saveBatch],
   );
 
   const saveFields = useCallback(

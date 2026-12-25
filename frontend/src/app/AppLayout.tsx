@@ -31,9 +31,11 @@ import {
   type Plan,
 } from "@/api";
 import { InventoryProvider, useInventory } from "@/app/inventory-store";
+import { forgetSavedStock, outbox } from "@/app/offline";
 import { canEditRole } from "@/lib/org-shell";
 import { AccountActions, AccountMenu } from "@/components/account-menu";
 import { DeleteAccountDialog } from "@/components/delete-account-dialog";
+import { SyncBanner } from "@/components/sync-banner";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { dropOverlayHistoryFlag, useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Label } from "@/components/ui/label";
@@ -58,7 +60,8 @@ import {
   setCurrentOrgName,
   setLocalLogout,
 } from "@/session";
-import { errorText } from "@/lib/errors";
+import { errorText, isNetworkError } from "@/lib/errors";
+import { plural } from "@/lib/format";
 import { isNativeApp } from "@/native-app";
 import { BrandMark } from "@/components/brand-mark";
 import { takeOrgs } from "@/app/login-preload";
@@ -123,9 +126,9 @@ export function AppLayout() {
   const refreshOrgs = useCallback(async () => {
     try {
       setOrgs(takeOrgs() ?? (await getOrgs()).orgs ?? []);
-    } catch {
+    } catch (err: unknown) {
       // GET /orgs is 403/404 where org tables are not deployed: legacy mode, Team hidden.
-      setOrgs([]);
+      if (!outbox || !isNetworkError(err)) setOrgs([]);
     } finally {
       setOrgsReady(true);
     }
@@ -170,6 +173,7 @@ export function AppLayout() {
   );
 
   const leave = useCallback(() => {
+    forgetSavedStock();
     clearSession();
     if (isLocalPreview()) setLocalLogout();
     navigate("/login", { replace: true });
@@ -188,6 +192,12 @@ export function AppLayout() {
       } catch {
         // Network error on logout is non-fatal — always clear local session
       }
+    }
+    const unsent = outbox?.list().length ?? 0;
+    if (unsent) {
+      toast.warning(`${plural(unsent, "stock change")} not sent yet`, {
+        description: "Kept on this phone. Log in again with the same email to send.",
+      });
     }
     leave();
   }, [loggingOut, leave]);
@@ -228,7 +238,7 @@ export function AppLayout() {
 
   return (
     <OrgShellContext.Provider value={shell}>
-      <InventoryProvider orgEpoch={orgEpoch}>
+      <InventoryProvider orgEpoch={orgEpoch} onReconnect={refreshOrgs}>
         <div className="min-h-svh bg-background text-foreground md:flex">
           <a
             href="#main"
@@ -272,6 +282,7 @@ export function AppLayout() {
                     View only. Ask an admin for edit access.
                   </p>
                 )}
+                <SyncBanner canEdit={shell.canEdit} />
                 <Suspense fallback={<ScreenSkeleton />}>
                   <Outlet />
                 </Suspense>
@@ -289,7 +300,10 @@ export function AppLayout() {
             open={deleting}
             onOpenChange={setDeleting}
             onOwnerChanged={refreshOrgs}
-            onDeleted={leave}
+            onDeleted={() => {
+              outbox?.forget();
+              leave();
+            }}
           />
         </div>
       </InventoryProvider>

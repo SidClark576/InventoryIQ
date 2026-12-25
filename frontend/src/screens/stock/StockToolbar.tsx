@@ -40,6 +40,7 @@ type StockToolbarProps = {
   onTrash: () => void;
   /** Viewers get search, scan, export and print only. */
   canEdit: boolean;
+  offline: boolean;
 };
 
 export function StockToolbar({
@@ -57,6 +58,7 @@ export function StockToolbar({
   onPrint,
   onTrash,
   canEdit,
+  offline,
 }: StockToolbarProps) {
   return (
     // One sticky row: below the phone top bar (3.5rem) under md, at the page top from md.
@@ -104,6 +106,7 @@ export function StockToolbar({
             aria-pressed={counting}
             className="hidden md:inline-flex"
             onClick={onCount}
+            disabled={offline && !counting}
           >
             <ListChecksIcon />
             {counting ? "Counting…" : "Count stock"}
@@ -119,14 +122,14 @@ export function StockToolbar({
             More
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <PhoneMenuItems canEdit={canEdit} counting={counting} onCount={onCount} grouping={grouping} onGrouping={onGrouping} />
+            <PhoneMenuItems canEdit={canEdit} offline={offline} counting={counting} onCount={onCount} grouping={grouping} onGrouping={onGrouping} />
             {canEdit ? (
               <>
-                <DropdownMenuItem id="btn-manage-categories" onClick={onCategories}>
+                <DropdownMenuItem id="btn-manage-categories" onClick={onCategories} disabled={offline}>
                   <TagIcon />
                   Manage categories
                 </DropdownMenuItem>
-                <DropdownMenuItem id="btn-bulk-import" onClick={onImport} disabled={!importAvailable}>
+                <DropdownMenuItem id="btn-bulk-import" onClick={onImport} disabled={!importAvailable || offline}>
                   <UploadSimpleIcon />
                   {importAvailable ? "Import CSV" : "Import CSV (not available)"}
                 </DropdownMenuItem>
@@ -143,7 +146,7 @@ export function StockToolbar({
             {canEdit ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem id="btn-show-deleted" onClick={onTrash}>
+                <DropdownMenuItem id="btn-show-deleted" onClick={onTrash} disabled={offline}>
                   <ArrowCounterClockwiseIcon />
                   Show deleted
                 </DropdownMenuItem>
@@ -190,15 +193,15 @@ function SearchField({ query, onQuery }: { query: string; onQuery: (value: strin
   );
 }
 
-type PhoneMenuItemsProps = Pick<StockToolbarProps, "canEdit" | "counting" | "onCount" | "grouping" | "onGrouping">;
+type PhoneMenuItemsProps = Pick<StockToolbarProps, "canEdit" | "offline" | "counting" | "onCount" | "grouping" | "onGrouping">;
 
 /** Under md the toolbar is one row: Count stock and Group by live in More. */
-function PhoneMenuItems({ canEdit, counting, onCount, grouping, onGrouping }: PhoneMenuItemsProps) {
+function PhoneMenuItems({ canEdit, offline, counting, onCount, grouping, onGrouping }: PhoneMenuItemsProps) {
   const other: Grouping = grouping === "category" ? "status" : "category";
   return (
     <>
       {canEdit ? (
-        <DropdownMenuItem className="md:hidden" onClick={onCount}>
+        <DropdownMenuItem className="md:hidden" onClick={onCount} disabled={offline && !counting}>
           <ListChecksIcon />
           {counting ? "Stop counting" : "Count stock"}
         </DropdownMenuItem>
