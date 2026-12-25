@@ -58,6 +58,7 @@ import {
 } from "@/session";
 import { errorText } from "@/lib/errors";
 import { BrandMark } from "@/components/brand-mark";
+import { takeOrgs } from "@/app/login-preload";
 
 export type OrgShellContextValue = {
   orgs: OrgRecord[];
@@ -114,8 +115,7 @@ export function AppLayout() {
 
   const refreshOrgs = useCallback(async () => {
     try {
-      const data = await getOrgs();
-      setOrgs(data.orgs ?? []);
+      setOrgs(takeOrgs() ?? (await getOrgs()).orgs ?? []);
     } catch {
       // GET /orgs is 403/404 where org tables are not deployed: legacy mode, Team hidden.
       setOrgs([]);
@@ -272,7 +272,7 @@ function ScreenSkeleton() {
 function Brand() {
   return (
     <span className="flex items-center gap-2.5 font-heading text-base font-semibold tracking-tight">
-      <BrandMark />
+      <BrandMark className="brand-anchor" />
       Panindo
     </span>
   );

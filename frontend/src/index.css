@@ -267,6 +267,87 @@
   }
 }
 
+/* Loaders built from the logo's nine boxes (brand-mark.tsx, index.html). --n is each box's place in the stack. */
+.brand-screen {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Keeps the logo in the exact middle, where Android's launch screen draws it; the text hangs below. */
+.brand-screen > svg {
+  width: 6rem;
+  height: 6rem;
+  fill: var(--primary);
+}
+
+.brand-screen > p {
+  position: absolute;
+  top: calc(50svh + 4.25rem);
+}
+
+.brand-stock rect,
+.brand-ripple rect {
+  transform-box: fill-box;
+}
+
+/* Both start from the full logo, so a wait that ends early only shows the logo. */
+.brand-stock rect {
+  animation: brand-stock 1.9s calc(var(--n) * 85ms + var(--brand-wait, 0ms)) cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.brand-ripple rect {
+  animation: brand-ripple 1.3s calc(var(--n) * 90ms) ease-in-out infinite;
+}
+
+@keyframes brand-stock {
+  14%, 31% { opacity: 0; transform: none; }
+  32% { opacity: 0; transform: translateY(-55%); }
+  46%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes brand-ripple {
+  0%, 60%, 100% { opacity: 1; }
+  30% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-stock rect,
+  .brand-ripple rect {
+    animation: brand-ripple 4s ease-in-out infinite;
+  }
+}
+
+/* moveLogo(): the logo glides between the login form, the loading screen and the app header; the page rises in behind it. */
+[data-logo-move] .brand-anchor {
+  view-transition-name: brand-logo;
+}
+
+[data-logo-move] .brand-stock rect {
+  animation: none;
+}
+
+[data-logo-move]::view-transition-group(brand-logo) {
+  z-index: 1;
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-logo-move]::view-transition-new(root) {
+  animation: brand-rise 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes brand-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
 /* Nav-link clicks cross-fade the page (AppLayout); the sidebar, mobile header and tab bar have their own names, so they stay put. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

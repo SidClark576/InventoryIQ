@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import { AUTH_ENDPOINT } from "@/config";
 import { Alert, AlertTitle } from "@/components/ui/alert";
+import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -110,7 +111,7 @@ export function ResetPasswordScreen() {
       return;
     }
     setPending(true);
-    setMsg({ kind: "info", text: "Resetting password..." });
+    setMsg(null);
     let succeeded = false;
     try {
       const res = await fetch(`${AUTH_ENDPOINT}/reset-password`, {
@@ -181,9 +182,9 @@ export function ResetPasswordScreen() {
                     onChange={setConfirm}
                     placeholder="••••••••"
                   />
-                  <Button type="submit" className="w-full" disabled={pending}>
+                  <SubmitButton pending={pending && !msg} pendingText="Saving password…" disabled={pending}>
                     Set New Password
-                  </Button>
+                  </SubmitButton>
                   {msg ? (
                     <Alert id="rp-msg" variant={msg.kind === "err" ? "destructive" : "default"}>
                       <AlertTitle>{msg.text}</AlertTitle>

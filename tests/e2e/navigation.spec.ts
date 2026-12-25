@@ -38,7 +38,7 @@ test.describe('Navigation', () => {
 
   test('nav links reach Today, Stock and Activity', async ({ authenticatedPage: page }) => {
     const nav = page.getByRole('navigation', { name: 'Main' }).first()
-    await nav.getByRole('link', { name: 'Stock' }).click()
+    await nav.getByRole('link', { name: 'Stock', exact: true }).click()
     await expect(page).toHaveURL(/\/stock(?:\?|$)/)
     await nav.getByRole('link', { name: 'Activity' }).click()
     await expect(page).toHaveURL(/\/activity(?:\?|$)/)

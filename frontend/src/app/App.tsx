@@ -4,6 +4,7 @@ import { emailLinkRoute, legacyRouteForPath, RENAMED_ROUTES } from "@/app/legacy
 import { HOME_ROUTE } from "@/app/routes";
 import { isLocalPreview, SESSION_EXPIRED_EVENT } from "@/api";
 import { isNativeApp } from "@/native-app";
+import { BrandScreen } from "@/components/brand-screen";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
@@ -139,7 +140,13 @@ function EmailLinks() {
 
 function HomeRedirect() {
   applyLocalPreview();
-  return <Navigate to={getUserEmail() ? HOME_ROUTE : "/login"} replace />;
+  // The loader fills the one frame before the redirect, which is otherwise blank at app start.
+  return (
+    <>
+      <BrandScreen />
+      <Navigate to={getUserEmail() ? HOME_ROUTE : "/login"} replace />
+    </>
+  );
 }
 
 function LoginRoute() {
@@ -147,7 +154,7 @@ function LoginRoute() {
     setUserEmail("preview@localhost");
   }
   if (getUserEmail()) return <Navigate to={HOME_ROUTE} replace />;
-  return <LoginScreen />;
+  return <LoginScreen preloadHome={SIGNED_IN.today.preload} />;
 }
 
 function RequireAuth() {
@@ -209,7 +216,7 @@ export function App() {
         <EmailLinks />
         <ErrorBoundary>
           {/* Signed-out screens only; the app layout has its own skeleton fallback around its Outlet. */}
-          <Suspense fallback={null}>
+          <Suspense fallback={<BrandScreen />}>
             <AppRoutes />
           </Suspense>
         </ErrorBoundary>

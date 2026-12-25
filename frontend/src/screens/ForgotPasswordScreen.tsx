@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { AUTH_ENDPOINT } from "@/config";
 import { TEXT_LINK_CLASS } from "@/components/text-link";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import {
   Card,
   CardContent,
@@ -44,7 +44,7 @@ export function ForgotPasswordScreen() {
       return;
     }
     setPending(true);
-    setMsg({ kind: "info", text: "Sending..." });
+    setMsg(null);
     try {
       const res = await fetch(`${AUTH_ENDPOINT}/forgot-password`, {
         method: "POST",
@@ -96,9 +96,9 @@ export function ForgotPasswordScreen() {
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </div>
-              <Button type="submit" className="w-full" disabled={pending || sent}>
+              <SubmitButton pending={pending} pendingText="Sending…" disabled={sent}>
                 Send Reset Link
-              </Button>
+              </SubmitButton>
               {msg ? (
                 <Alert id="fp-msg" variant={msg.kind === "err" ? "destructive" : "default"}>
                   <AlertTitle>{msg.text}</AlertTitle>
