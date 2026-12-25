@@ -149,6 +149,7 @@ export function createOutbox({ store, send, user, onChange }: OutboxOptions) {
   return {
     add,
     remove,
+    putBack: (change: StockChange) => set([...changes, change]),
     undo,
     retry,
     drain,
