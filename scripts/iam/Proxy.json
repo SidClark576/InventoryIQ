@@ -25,6 +25,16 @@
       ]
     },
     {
+      "Sid": "Users",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Users"
+      ]
+    },
+    {
       "Sid": "InvokeRoutes",
       "Effect": "Allow",
       "Action": [
@@ -32,7 +42,9 @@
       ],
       "Resource": [
         "arn:aws:lambda:${Region}:${AccountId}:function:AddItem",
+        "arn:aws:lambda:${Region}:${AccountId}:function:Billing",
         "arn:aws:lambda:${Region}:${AccountId}:function:BarcodeLookup",
+        "arn:aws:lambda:${Region}:${AccountId}:function:BulkImport",
         "arn:aws:lambda:${Region}:${AccountId}:function:DeleteCategory",
         "arn:aws:lambda:${Region}:${AccountId}:function:DeleteItem",
         "arn:aws:lambda:${Region}:${AccountId}:function:GetAllItems",

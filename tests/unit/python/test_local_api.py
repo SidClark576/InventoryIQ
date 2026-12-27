@@ -32,8 +32,6 @@ def test_backend_routes_hit_their_handler_with_decoded_path_parameters(monkeypat
         ('PUT', '/items/a%2Fb', 'UpdateItem', {'itemID': 'a/b'}),
         ('DELETE', '/items/x1', 'DeleteItem', {'itemID': 'x1'}),
         ('POST', '/items/x1/restore', 'RestoreItem', {'itemID': 'x1'}),
-        ('GET', '/import/presign', 'BulkImport', None),
-        ('GET', '/import/j1', 'BulkImport', {'jobId': 'j1'}),
         ('GET', '/insights', 'LowItemInsight', None),
         ('GET', '/transactions', 'GetTransactions', None),
         ('GET', '/categories', 'GetCategories', None),
@@ -208,6 +206,7 @@ def test_routes_table_is_shared_with_proxy():
 def test_proxy_serves_routes_through_in_process_invoke_by_default(monkeypatch):
     from conftest import jwt_for
     proxy = _fresh_setup(monkeypatch)
+    monkeypatch.setattr(proxy._org, 'user_exists', lambda _user_id: True)
     assert os.environ['PROXY_MODE'] == 'invoke' and proxy.PROXY_MODE == 'invoke'
     calls, real = [], local_api.handler
 

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { inCurrentOrg, type OrgScoped } from "@/lib/org-shell";
+import { isNativeApp } from "@/native-app";
 import type { StockReport } from "./ReportDialog";
 
 /**
@@ -36,7 +37,8 @@ export function usePrintReport(orgEpoch: number) {
       setReport(next);
       setPreview(null);
     });
-    window.print();
+    if (isNativeApp()) void import("@/native").then((native) => native.printPage());
+    else window.print();
   }
 
   return { printable, preview, setPreview, print };

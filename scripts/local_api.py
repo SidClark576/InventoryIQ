@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local API runner: serves the live API Gateway routes on localhost by calling the real Lambda handlers.
 
-  /auth/*      -> lambda/Authentication.mjs (one `node` child per request)
+  /auth/*      -> lambda/Authentication.mjs (one `node` child per request; Billing.mjs runs the same way)
   /proxy/*     -> lambda/Proxy.py; PROXY_MODE=invoke (default) calls each route's handler in-process,
                   PROXY_MODE=http forwards to /_backend (its API_ENDPOINT)
   /_backend/*  -> the Python handler for each route frontend/src/api.ts calls (needs the seeded x-api-key);
@@ -44,7 +44,6 @@ AWS_ENV = {
     'APP_URL': f'http://localhost:{DEV_PORT}',
     'SNS_TOPIC_ARN': f'arn:aws:sns:us-east-1:{ACCOUNT}:panindo-local-alerts',
     'SQS_QUEUE_URL': f'{AWS_URL}/{ACCOUNT}/panindo-local-stock',
-    'IMPORT_BUCKET': 'inventoryiq-imports',
 }
 _NEVER = ('SENTRY_DSN', 'AWS_PROFILE', 'AWS_SESSION_TOKEN', 'AWS_SECURITY_TOKEN')
 
@@ -57,7 +56,7 @@ console.log = console.error;  // stdout carries only the handler result; logs go
 const { handler } = await import(process.argv[1]);
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const context = { functionName: 'Authentication', awsRequestId: 'local', getRemainingTimeInMillis: () => 30000 };
+const context = { functionName: 'local', awsRequestId: 'local', getRemainingTimeInMillis: () => 30000 };
 process.stdout.write(JSON.stringify(await handler(JSON.parse(input), context)));
 """
 
@@ -88,6 +87,8 @@ def setup():
 
 
 def handler(module):
+    if (LAMBDA / f'{module}.mjs').exists():
+        return lambda event, _context: invoke_node(module, event)
     return importlib.import_module(module).lambda_handler
 
 
@@ -157,20 +158,20 @@ def _json(status, body):
     return {'statusCode': status, 'headers': {'Content-Type': 'application/json'}, 'body': json.dumps(body)}
 
 
-def invoke_auth(event):
+def invoke_node(module, event):
     proc = subprocess.run(
-        ['node', '--input-type=module', '-e', NODE_INVOKE, str(LAMBDA / 'Authentication.mjs')],
+        ['node', '--input-type=module', '-e', NODE_INVOKE, str(LAMBDA / f'{module}.mjs')],
         input=json.dumps(event), stdout=subprocess.PIPE, text=True, timeout=30, check=False)
     try:
         return json.loads(proc.stdout)
     except json.JSONDecodeError:
-        return _json(502, {'message': 'Authentication handler failed (see runner log)'})
+        return _json(502, {'message': f'{module} handler failed (see runner log)'})
 
 
 def route(method, path, headers, body, query):
     """Dispatch one request the way API Gateway would. Returns a Lambda proxy response dict."""
     if path.startswith('/auth/'):
-        return invoke_auth(_event(method, path, headers, body, query, '/auth/{proxy+}', None))
+        return invoke_node('Authentication', _event(method, path, headers, body, query, '/auth/{proxy+}', None))
     if path.startswith('/proxy/'):
         rest = path[len('/proxy/'):]  # ponytail: kept URL-encoded so Proxy's urllib call survives spaces
         return handler('Proxy')(_event(method, path, headers, body, query, '/proxy/{proxy+}', {'proxy': rest}), None)

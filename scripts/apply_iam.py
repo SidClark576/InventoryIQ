@@ -44,10 +44,18 @@ def functions(only=None):
     return [only] if only else names
 
 
+def _config(lam, name):
+    """The live settings, or {} for a function that is not created yet (its role has to exist first)."""
+    try:
+        return lam.get_function_configuration(FunctionName=name)
+    except lam.exceptions.ResourceNotFoundException:
+        return {}
+
+
 def policy_for(lam, name, region, account):
     text = (IAM_DIR / f'{name}.json').read_text().replace('${Region}', region).replace('${AccountId}', account)
     doc = json.loads(text)
-    if (lam.get_function_configuration(FunctionName=name).get('TracingConfig') or {}).get('Mode') == 'Active':
+    if (_config(lam, name).get('TracingConfig') or {}).get('Mode') == 'Active':
         doc['Statement'].append(XRAY)
     return doc
 
@@ -91,7 +99,11 @@ def denied(iam, role_arn, doc):
 
 
 def switch_role(lam, name, role_arn, apply):
-    if lam.get_function_configuration(FunctionName=name)['Role'] == role_arn:
+    live = _config(lam, name)
+    if not live:
+        print(f'  skip switch {name} (not created yet)')
+        return
+    if live['Role'] == role_arn:
         print(f'  keep {name} (already on {role_arn.rsplit("/", 1)[-1]})')
         return
     print(f'  switch {name} -> {role_arn.rsplit("/", 1)[-1]}')

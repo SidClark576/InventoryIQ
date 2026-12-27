@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useInventory } from "@/app/inventory-store";
+import { outbox } from "@/app/offline";
 import { useStockActions } from "@/app/use-stock-actions";
 import { useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export function CountReviewDialog({ open, onOpenChange, counted, total, changes,
     if (updated) toast.success(`Count saved. ${plural(updated, "item")} updated.`);
     if (failed.length) {
       toast.error(`${plural(failed.length, "item")} didn't save`, {
-        description: `${failed.map((change) => change.item.name || "Item").join(", ")}. Loaded the latest stock; their counts are kept, so review them again.`,
+        description: `${failed.map((change) => change.item.name || "Item").join(", ")}. ${outbox ? "If you're offline, connect first; their" : "Loaded the latest stock; their"} counts are kept, so review them again.`,
       });
       void reloadItems();
     }

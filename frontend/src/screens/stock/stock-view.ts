@@ -126,3 +126,9 @@ export function useStockView() {
 export function bulkDeleteNeedsConfirm(selectedCount: number, shownCount: number): boolean {
   return selectedCount >= 10 || selectedCount === shownCount;
 }
+
+/** One UPC label reads as 12 digits on some scanners and as 13 with a leading 0 on others. */
+export function sameBarcode(a: string | undefined, b: string): boolean {
+  const upc = (code: string) => (/^0\d{12}$/.test(code) ? code.slice(1) : code);
+  return Boolean(a) && upc(String(a)) === upc(b);
+}

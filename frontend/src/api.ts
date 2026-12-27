@@ -176,10 +176,11 @@ export async function authLogin(
   return { status: res.status, data };
 }
 
-export async function getAllItems(): Promise<InventoryItem[]> {
+export async function getAllItems(signal?: AbortSignal): Promise<InventoryItem[]> {
   const url = `${CONFIG.API_ENDPOINT}/items`;
   const res = await fetch(url, {
     headers: await readyHeaders(),
+    signal,
   });
 
   checkQuota(res);
@@ -196,7 +197,7 @@ export async function getAllItems(): Promise<InventoryItem[]> {
 
   if (!res.ok) {
     const errMsg = errorField(data);
-    throw new Error(errMsg || 'Failed to fetch items');
+    throw new ApiError(res.status, errMsg || 'Failed to fetch items');
   }
 
   if (Array.isArray(data)) return data as InventoryItem[];
@@ -279,6 +280,34 @@ export async function updateItem(
   }
   if (!res.ok) throw new ApiError(res.status, data.error || data.message || 'Failed to update item');
   return data as Record<string, unknown>;
+}
+
+export async function adjustStock(change: {
+  itemID: string;
+  orgID: string;
+  key: string;
+  delta: number;
+  notes: string;
+  at: string;
+}): Promise<{ item: InventoryItem | null; applied: number }> {
+  const { itemID, orgID, key, delta, notes, at } = change;
+  const headers = { ...authHeaders(), 'Idempotency-Key': key, ...(orgID ? { 'X-IQ-Org': orgID } : {}) };
+  const res = await fetch(`${CONFIG.API_ENDPOINT}/items/${encodeURIComponent(itemID)}`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ delta, notes, at }),
+    signal: requestTimeout(),
+  });
+  checkQuota(res);
+  check401(res);
+  const data = (await res.json()) as ErrorBody & { applied?: number };
+  if (!res.ok) throw new ApiError(res.status, data.error || data.message || 'Failed to save the change');
+  if (typeof data.applied !== 'number') throw new Error('Unexpected answer from the server');
+  return { item: itemFromResponse(data), applied: data.applied };
+}
+
+export function requestTimeout(): AbortSignal {
+  return AbortSignal.timeout(30_000);
 }
 
 export async function restoreItem(itemID: string): Promise<Record<string, unknown>> {
@@ -370,12 +399,9 @@ export async function deleteCategory(categoryName: string): Promise<Record<strin
   return data as Record<string, unknown>;
 }
 
-export async function bulkImport(
-  rows: unknown[],
-  idemKey?: string,
-): Promise<Record<string, unknown>> {
-  const headers = await readyHeaders();
-  if (idemKey) headers['Idempotency-Key'] = idemKey;
+/** One batch of up to 100 rows. The same `idemKey` again adds nothing twice. */
+export async function bulkImport(rows: unknown[], idemKey: string): Promise<Record<string, unknown>> {
+  const headers = { ...(await readyHeaders()), 'Idempotency-Key': idemKey };
   const res = await fetch(`${CONFIG.API_ENDPOINT}/items/import`, {
     method: 'POST',
     headers,
@@ -393,46 +419,24 @@ export async function bulkImport(
   return data as Record<string, unknown>;
 }
 
-export async function uploadImportCSV(file: File): Promise<unknown> {
-  const presignRes = await fetch(
-    `${CONFIG.API_ENDPOINT}/import/presign?filename=${encodeURIComponent(file.name)}`,
-    { headers: await readyHeaders() },
-  );
-  checkQuota(presignRes);
-  check401(presignRes);
-  if (!presignRes.ok) throw new ApiError(presignRes.status, 'Failed to get upload URL');
-  const { presignedUrl, jobId } = (await presignRes.json()) as {
-    presignedUrl?: string;
-    jobId?: unknown;
-  };
-  if (!presignedUrl) throw new Error('Failed to get upload URL');
-
-  // PUT directly to S3 — presigned URL is self-authenticating, no auth headers needed
-  const s3Res = await fetch(presignedUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'text/csv' },
-    body: file,
-  });
-  if (!s3Res.ok) throw new Error(`S3 upload failed: ${s3Res.status}`);
-
-  return jobId;
-}
-
-export async function getImportJob(jobId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${CONFIG.API_ENDPOINT}/import/${encodeURIComponent(jobId)}`, {
-    headers: await readyHeaders(),
-  });
-  checkQuota(res);
-  check401(res);
-  const data = (await res.json()) as ErrorBody;
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch import job');
-  return data as Record<string, unknown>;
-}
+/** `items: null` means no limit. `expiresAt` (epoch seconds) and `renews` come with a paid plan. */
+export type Plan = {
+  id: 'free' | 'pro' | 'business';
+  items: number | null;
+  seats: number;
+  expiresAt?: number;
+  renews?: boolean;
+  /** Google could not take the last payment, so the store is on Free until that is fixed in Google Play. */
+  paymentProblem?: boolean;
+};
 
 export type OrgRecord = {
   orgID: string;
   name?: string;
   role?: Role | string;
+  memberCount?: number;
+  /** Missing until the server has plans switched on: then there are no limits, no Plan screen and no ads. */
+  plan?: Plan;
 };
 
 /** POST /orgs/{id}/switch and PUT /orgs/{id}: the org plus its store fields (all optional on old Lambdas). */
@@ -486,14 +490,14 @@ async function orgJson<T = Record<string, unknown>>(
 }
 
 export async function getOrgs(): Promise<OrgsResponse> {
-  return orgJson<OrgsResponse>(`${CONFIG.API_ENDPOINT}/orgs`, {}, 'Failed to load organizations');
+  return orgJson<OrgsResponse>(`${CONFIG.API_ENDPOINT}/orgs`, {}, 'Failed to load stores');
 }
 
 export async function switchOrg(orgID: string): Promise<OrgSwitchResponse> {
   const data = await orgJson<Record<string, unknown>>(
     `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/switch`,
     { method: 'POST' },
-    'Failed to switch organization',
+    'Failed to switch store',
   );
   const org = parseOrg(orgID, data);
   setCurrentOrg(orgID);
@@ -523,6 +527,38 @@ export async function getMembers(orgID: string): Promise<Record<string, unknown>
     {},
     'Failed to load members',
   );
+}
+
+/** The server checks the purchase with Google before it changes the plan. */
+export async function activateSubscription(orgID: string, purchaseToken: string): Promise<void> {
+  await orgJson(
+    `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/subscription`,
+    { method: 'POST', body: JSON.stringify({ purchaseToken }) },
+    "Couldn't turn on your plan. Try again.",
+  );
+}
+
+export async function transferOwner(orgID: string, userID: string): Promise<void> {
+  await orgJson(
+    `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/transfer-owner`,
+    { method: 'POST', body: JSON.stringify({ userID }) },
+    'Failed to change the owner',
+  );
+  if (orgID === getCurrentOrg()) setCurrentRole('admin');
+}
+
+/** `eraseStores`: the stores the user was told would go; the server refuses if it would erase any other. Not checkQuota: a 429 here is the password lockout, and the server's message says so. */
+export async function deleteAccount(password: string, eraseStores: string[]): Promise<void> {
+  const { 'X-IQ-Org': _org, ...headers } = authHeaders();
+  const res = await fetch(`${CONFIG.API_ENDPOINT}/account/delete`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ password, eraseStores }),
+  });
+  check401(res);
+  if (res.ok) return;
+  const data: unknown = await res.json().catch(() => null);
+  throw new ApiError(res.status, errorField(data) || "Couldn't delete the account. Try again.");
 }
 
 export async function inviteMember(

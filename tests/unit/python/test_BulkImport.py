@@ -1,76 +1,79 @@
-"""AC4: presign stores orgID on the job; async import stamps it on items and tx rows; prices stored as numbers."""
+"""CSV import: rows become items with activity, bad rows are named, a repeated batch adds nothing."""
 import json
 from decimal import Decimal
 
-import boto3
 import pytest
+from botocore.exceptions import ClientError
 
-HEADERS = {'x-iq-user': 'a@b.co', 'x-iq-org': 'o1'}
-
-
-def test_presign_stores_org_on_job(load, ddb):
-    res = load('BulkImport').lambda_handler(
-        {'httpMethod': 'GET', 'path': '/import/presign', 'headers': HEADERS}, None)
-    assert res['statusCode'] == 200
-    job = ddb.Table('ImportJobs').get_item(Key={'jobId': json.loads(res['body'])['jobId']})['Item']
-    assert job['orgID'] == 'o1' and job['userID'] == 'a@b.co'
+from conftest import HEADERS
 
 
-def test_async_import_stamps_org_and_numeric_price(load, ddb):
-    s3 = boto3.client('s3')
-    s3.create_bucket(Bucket='imports-test')
-    s3.put_object(Bucket='imports-test', Key='uploads/a@b.co/j1.csv', Body=b'name,quantity,price\nRice,5,9.5\n')
-    ddb.Table('ImportJobs').put_item(Item={'jobId': 'j1', 'userID': 'a@b.co', 'orgID': 'o1', 'status': 'pending'})
-    load('BulkImportAsync').lambda_handler(
-        {'Records': [{'s3': {'bucket': {'name': 'imports-test'}, 'object': {'key': 'uploads/a@b.co/j1.csv'}}}]}, None)
-    item = ddb.Table('InventoryIQ').scan()['Items'][0]
-    tx = ddb.Table('InventoryTransactions').scan()['Items'][0]
-    assert item['orgID'] == 'o1' and tx['orgID'] == 'o1'
-    assert item['price'] == Decimal('9.5')  # N attribute; a string 'S' would read back as '9.5'
+@pytest.fixture
+def send(load):
+    def _send(rows, key=None, **headers):
+        event = {'httpMethod': 'POST', 'path': '/items/import', 'body': json.dumps({'rows': rows}),
+                 'headers': {**HEADERS, **headers, **({'idempotency-key': key} if key else {})}}
+        res = load('BulkImport').lambda_handler(event, None)
+        return res['statusCode'], json.loads(res['body'])
+    return _send
 
 
-def test_sync_import_stores_numeric_price(load, ddb):
-    res = load('BulkImport').lambda_handler(
-        {'httpMethod': 'POST', 'path': '/import', 'headers': HEADERS,
-         'body': json.dumps({'rows': [{'name': 'Rice', 'quantity': 2, 'price': '3.25'}]})}, None)
-    assert json.loads(res['body'])['inserted'] == 1
-    item = ddb.Table('InventoryIQ').scan()['Items'][0]
-    assert item['price'] == Decimal('3.25') and item['orgID'] == 'o1'
+def rows_of(ddb, table):
+    return ddb.Table(table).scan()['Items']
 
 
-@pytest.mark.parametrize('job, member', [
-    ({'userID': 'a@b.co', 'orgID': 'o1', 'status': 'pending'}, None),  # removed from the org
-    ({'userID': 'a@b.co', 'orgID': 'o1', 'status': 'pending'}, 'viewer'),  # demoted below editor
-    ({'userID': 'a@b.co', 'orgID': 'o1', 'status': 'completed'}, 'editor'),  # presigned URL reused
-    ({'userID': 'x@y.co', 'orgID': 'o1', 'status': 'pending'}, 'editor'),  # job belongs to someone else
-    (None, 'editor'),  # no job row
-])
-def test_async_import_rejects_stale_uploads(load, ddb, job, member):
-    """SEC-2: the async path re-checks job owner, pending status and live editor membership before writing."""
-    members = ddb.Table('OrgMembers')
-    if member:
-        members.put_item(Item={'orgID': 'o1', 'userID': 'a@b.co', 'role': member, 'status': 'active'})
-    else:
-        members.delete_item(Key={'orgID': 'o1', 'userID': 'a@b.co'})
-    if job:
-        ddb.Table('ImportJobs').put_item(Item={'jobId': 'j1', **job})
-    s3 = boto3.client('s3')
-    s3.create_bucket(Bucket='imports-test')
-    s3.put_object(Bucket='imports-test', Key='uploads/a@b.co/j1.csv', Body=b'name,quantity\nRice,5\n')
-    load('BulkImportAsync').lambda_handler(
-        {'Records': [{'s3': {'bucket': {'name': 'imports-test'}, 'object': {'key': 'uploads/a@b.co/j1.csv'}}}]}, None)
-    assert ddb.Table('InventoryIQ').scan()['Items'] == []
-    assert ddb.Table('InventoryTransactions').scan()['Items'] == []
+def test_a_row_becomes_an_item_with_activity(send, ddb):
+    row = {'name': ' Rice ', 'category': '', 'quantity': '5', 'price': '9.50', 'lowStockThreshold': '', 'barcode': '480'}
+    assert send([row]) == (200, {'inserted': 1, 'failed': 0, 'errors': []})
+    item, tx = rows_of(ddb, 'InventoryIQ')[0], rows_of(ddb, 'InventoryTransactions')[0]
+    assert (item['name'], item['category'], item['barcode'], item['orgID'], item['userID']) == ('Rice', 'Uncategorized', '480', 'o1', 'a@b.co')
+    assert (item['quantity'], item['price'], item['lowStockThreshold'], item['version']) == (5, Decimal('9.5'), 0, 1)
+    assert (tx['itemID'], tx['orgID'], tx['changeType'], tx['quantityDelta']) == (item['itemID'], 'o1', 'create', 5)
 
 
-def test_async_import_decodes_url_encoded_s3_key(load, ddb):
-    """S3 events URL-encode object keys ('@' -> '%40'); the owner check and GetObject need the decoded key."""
-    ddb.Table('OrgMembers').put_item(Item={'orgID': 'o1', 'userID': 'owner@shop.test', 'role': 'owner', 'status': 'active'})
-    ddb.Table('ImportJobs').put_item(Item={'jobId': 'j2', 'userID': 'owner@shop.test', 'orgID': 'o1', 'status': 'pending'})
-    s3 = boto3.client('s3')
-    s3.create_bucket(Bucket='imports-test')
-    s3.put_object(Bucket='imports-test', Key='uploads/owner@shop.test/j2.csv', Body=b'name,quantity\nRice,5\n')
-    res = load('BulkImportAsync').lambda_handler(
-        {'Records': [{'s3': {'bucket': {'name': 'imports-test'}, 'object': {'key': 'uploads/owner%40shop.test/j2.csv'}}}]}, None)
-    assert res['statusCode'] == 200
-    assert [i['name'] for i in ddb.Table('InventoryIQ').scan()['Items']] == ['Rice']
+def test_bad_rows_are_named_and_good_ones_still_go_in(send, ddb):
+    status, body = send([{'name': 'Rice'}, {'name': ' '}, {'name': 'a', 'quantity': '1.5'}, {'name': 'b', 'price': 'nan'},
+                         {'name': 'c', 'lowStockThreshold': '-1'}, {'name': 'd', 'quantity': '1e999999999'}])
+    assert (status, body['inserted'], body['failed']) == (200, 1, 5)
+    assert [(e['row'], e['field']) for e in body['errors']] == [
+        (2, 'name'), (3, 'quantity'), (4, 'price'), (5, 'lowStockThreshold'), (6, 'quantity')]
+    assert [i['name'] for i in rows_of(ddb, 'InventoryIQ')] == ['Rice']
+
+
+def test_the_same_batch_twice_adds_items_once(send, ddb):
+    rows = [{'name': f'r{i}'} for i in range(60)]
+    assert send(rows, key='k1') == send(rows, key='k1') == (200, {'inserted': 60, 'failed': 0, 'errors': []})
+    assert len(rows_of(ddb, 'InventoryIQ')) == len(rows_of(ddb, 'InventoryTransactions')) == 60
+    send(rows[:1], key='k2')
+    assert len(rows_of(ddb, 'InventoryIQ')) == 61
+
+
+def test_a_repeat_that_meets_the_first_try_still_saving_waits(load, ddb, monkeypatch):
+    mod = load('BulkImport')
+    monkeypatch.setattr(mod, 'CONFLICT_PAUSE', 0)
+    answers = ['TransactionConflict', 'ConditionalCheckFailed']
+
+    def busy(**_):
+        raise ClientError({'Error': {'Code': 'TransactionCanceledException'}, 'CancellationReasons': [{'Code': answers.pop(0)}]}, 'x')
+    monkeypatch.setattr(mod, 'ddb_client', type('Fake', (), {'transact_write_items': staticmethod(busy)}))
+    res = mod.lambda_handler({'headers': HEADERS, 'body': json.dumps({'rows': [{'name': 'Rice'}]})}, None)
+    assert json.loads(res['body']) == {'inserted': 1, 'failed': 0, 'errors': []} and answers == []
+
+
+def test_a_failed_write_is_reported_per_row(load, send, ddb):
+    ddb.Table('InventoryTransactions').delete()
+    status, body = send([{'name': 'Rice'}, {'name': 'Milo'}])
+    assert (status, body['inserted'], [e['row'] for e in body['errors']]) == (200, 0, [1, 2])
+    assert rows_of(ddb, 'InventoryIQ') == []
+
+
+@pytest.mark.parametrize('rows,status', [([{'name': 'x'}] * 101, 413), ('x', 400), (['x'], 400), (None, 400)])
+def test_unusable_batches_are_refused(send, ddb, rows, status):
+    assert send(rows)[0] == status
+    assert rows_of(ddb, 'InventoryIQ') == []
+
+
+def test_only_editors_and_up_can_import(send, ddb):
+    ddb.Table('OrgMembers').put_item(Item={'orgID': 'o1', 'userID': 'v@b.co', 'role': 'viewer', 'status': 'active'})
+    assert send([{'name': 'x'}], **{'x-iq-user': 'v@b.co'})[0] == 403
+    assert send([{'name': 'x'}], **{'x-iq-user': 'stranger@b.co'})[0] == 403

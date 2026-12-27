@@ -39,6 +39,29 @@
         "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers",
         "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers/index/*"
       ]
+    },
+    {
+      "Sid": "Users",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:DeleteItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Users"
+      ]
+    },
+    {
+      "Sid": "AuthAttempts",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:PutItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/AuthAttempts"
+      ]
     }
   ]
 }

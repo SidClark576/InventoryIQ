@@ -80,7 +80,7 @@
 
           <div class="callout">
             <h3>If you own a store with other members</h3>
-            <p>A store must always have an Owner. If you're the only Owner of a store that has other members, first either <strong>transfer ownership</strong> to another member, or <strong>delete the store</strong>. The app will tell you if this applies to you.</p>
+            <p>A store must always have an Owner. If you're the only Owner of a store that has other members, choose one of them as the <strong>new owner</strong> first. The app asks you to if this applies to you.</p>
           </div>
 
           <p>Want a copy of your inventory? Export it to CSV before you delete. It can't be recovered afterwards.</p>
@@ -90,8 +90,8 @@
           <h2 id="in-app-h">2. Delete in the app</h2>
           <ol>
             <li>Open Panindo and sign in.</li>
-            <li>Go to <span class="path"><kbd>More</kbd> &rarr; <kbd>Account</kbd> &rarr; <kbd>Delete account</kbd></span></li>
-            <li>Read the summary of what will be deleted, then confirm.</li>
+            <li>Go to <span class="path"><kbd>More</kbd> &rarr; <kbd>Delete account</kbd></span></li>
+            <li>Read what will be deleted, then confirm with your password.</li>
           </ol>
           <p>You'll be signed out on every device.</p>
         </section>
@@ -106,12 +106,12 @@
         <section id="deleted" aria-labelledby="deleted-h">
           <h2 id="deleted-h">4. What gets deleted</h2>
           <ul>
-            <li>Your account: email address, password hash, name, and link to Google sign-in.</li>
-            <li>Your sessions and the push notification tokens for your devices.</li>
+            <li>Your account: email address and password hash.</li>
+            <li>Your sessions on every device.</li>
             <li>Your memberships in other stores, and pending invitations to your email address.</li>
             <li>Any store you own that has no other members, including all of its items, quantities, prices, barcodes, and activity history.</li>
           </ul>
-          <p>Stores you belonged to but didn't own keep their own inventory and activity history, because that information belongs to the store. Stock changes you made there stay in that store's log.</p>
+          <p>Stores you belonged to but didn't own keep their own inventory and activity history, because that information belongs to the store. Stock changes you made there stay in that store's log, without your email address.</p>
         </section>
 
         <section id="kept" aria-labelledby="kept-h">
@@ -121,7 +121,7 @@
               <thead><tr><th scope="col">Information</th><th scope="col">Why</th><th scope="col">How long</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Subscription and billing records (plan, dates, store transaction IDs)</th><td>Tax, accounting, and legal requirements</td><td>As long as the law requires</td></tr>
-                <tr><th scope="row">Server logs (IP address, user agent)</th><td>Security and troubleshooting</td><td>30 days</td></tr>
+                <tr><th scope="row">Server logs (IP address, user agent)</th><td>Security and troubleshooting</td><td>7 days</td></tr>
                 <tr><th scope="row">Backups</th><td>Disaster recovery</td><td>Up to 35 days, then overwritten</td></tr>
               </tbody>
             </table>

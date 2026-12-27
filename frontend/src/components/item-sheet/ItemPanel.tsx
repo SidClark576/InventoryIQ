@@ -2,8 +2,10 @@ import { useState } from "react";
 import { TrashIcon } from "@phosphor-icons/react";
 import type { InventoryItem } from "@/api";
 import { useOrgShell } from "@/app/AppLayout";
+import { useInventory } from "@/app/inventory-store";
 import { useStockActions } from "@/app/use-stock-actions";
 import { LevelGauge } from "@/components/charts/level-gauge";
+import { RollingNumber } from "@/components/rolling-number";
 import { ExpiryBadge, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -21,6 +23,7 @@ type ItemPanelProps = {
 
 export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
   const { deleteItems } = useStockActions();
+  const { offline } = useInventory();
   const { canEdit } = useOrgShell();
   const [deleting, setDeleting] = useState(false);
   const quantity = quantityOf(item);
@@ -43,10 +46,10 @@ export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
       </SheetHeader>
       <div className="flex flex-col gap-6 px-6 pb-8">
         <div className="flex flex-col gap-3 rounded-3xl bg-muted/60 p-5">
-          <div className="flex items-end justify-between gap-3">
-            <p className="flex items-baseline gap-2">
-              <span id="item-quantity" className="font-heading text-6xl leading-none font-semibold tracking-tight tabular-nums">
-                {quantity}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <p className="flex flex-wrap items-baseline gap-2">
+              <span id="item-quantity" className="font-heading text-[min(3.75rem,20vw)] leading-none max-md:leading-[1.15] font-semibold tracking-tight tabular-nums">
+                <RollingNumber value={quantity} />
               </span>
               <span className="text-sm text-muted-foreground">on hand</span>
             </p>
@@ -56,7 +59,7 @@ export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
             </div>
           </div>
           <LevelGauge quantity={quantity} threshold={threshold} level={level} className="bg-background" />
-          <dl className="flex gap-6 text-xs text-muted-foreground">
+          <dl className="flex flex-wrap gap-x-6 gap-y-3 text-xs text-muted-foreground">
             <div>
               <dt>Alert at</dt>
               <dd className="text-sm font-medium text-foreground tabular-nums">{threshold}</dd>
@@ -96,7 +99,7 @@ export function ItemPanel({ item, onDeleted }: ItemPanelProps) {
               type="button"
               variant="destructive"
               className="self-start"
-              disabled={deleting}
+              disabled={deleting || offline}
               onClick={() => void remove()}
             >
               <TrashIcon />

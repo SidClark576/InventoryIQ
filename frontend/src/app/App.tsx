@@ -1,12 +1,14 @@
 import { Navigate, Route, BrowserRouter, Routes, useLocation, useNavigate } from "react-router";
 import { AppLayout } from "@/app/AppLayout";
-import { legacyRouteForPath, RENAMED_ROUTES } from "@/app/legacyHtml";
+import { emailLinkRoute, legacyRouteForPath, RENAMED_ROUTES } from "@/app/legacyHtml";
 import { HOME_ROUTE } from "@/app/routes";
 import { isLocalPreview, SESSION_EXPIRED_EVENT } from "@/api";
+import { isNativeApp } from "@/native-app";
+import { BrandScreen } from "@/components/brand-screen";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "next-themes";
-import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 
 // Each screen is its own chunk, so sign-in does not download the stock screen.
 const AcceptScreen = lazy(() => import("@/screens/AcceptScreen").then((m) => ({ default: m.AcceptScreen })));
@@ -34,12 +36,14 @@ function preloadable(load: () => Promise<ComponentType>): { Screen: ComponentTyp
 // The signed-in screens, also preloaded at idle once signed in so page switches don't wait on the network.
 const SIGNED_IN = {
   activity: preloadable(() => import("@/screens/activity/ActivityScreen").then((m) => m.ActivityScreen)),
+  plan: preloadable(() => import("@/screens/plan/PlanScreen").then((m) => m.PlanScreen)),
   insights: preloadable(() => import("@/screens/InsightsScreen").then((m) => m.InsightsScreen)),
   stock: preloadable(() => import("@/screens/stock/StockScreen").then((m) => m.StockScreen)),
   team: preloadable(() => import("@/screens/team/TeamScreen").then((m) => m.TeamScreen)),
   today: preloadable(() => import("@/screens/today/TodayScreen").then((m) => m.TodayScreen)),
 };
 const ActivityScreen = SIGNED_IN.activity.Screen;
+const PlanScreen = SIGNED_IN.plan.Screen;
 const InsightsScreen = SIGNED_IN.insights.Screen;
 const StockScreen = SIGNED_IN.stock.Screen;
 const TeamScreen = SIGNED_IN.team.Screen;
@@ -120,9 +124,31 @@ function SessionExpiredRedirect() {
   return null;
 }
 
+/** Android app: an invite or reset link tapped in an email opens here instead of the browser. */
+function EmailLinks() {
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // One listener for the app's life: re-adding it on each navigation loses the link that started the app.
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    void import("@/native").then((native) => native.onLinkOpened((link) => {
+      const route = emailLinkRoute(link);
+      if (route) void navigateRef.current(route);
+    }));
+  }, []);
+  return null;
+}
+
 function HomeRedirect() {
   applyLocalPreview();
-  return <Navigate to={getUserEmail() ? HOME_ROUTE : "/login"} replace />;
+  // The loader fills the one frame before the redirect, which is otherwise blank at app start.
+  return (
+    <>
+      <BrandScreen />
+      <Navigate to={getUserEmail() ? HOME_ROUTE : "/login"} replace />
+    </>
+  );
 }
 
 function LoginRoute() {
@@ -130,7 +156,7 @@ function LoginRoute() {
     setUserEmail("preview@localhost");
   }
   if (getUserEmail()) return <Navigate to={HOME_ROUTE} replace />;
-  return <LoginScreen />;
+  return <LoginScreen preloadHome={SIGNED_IN.today.preload} />;
 }
 
 function RequireAuth() {
@@ -157,7 +183,7 @@ function AppRoutes() {
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
-      <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/reset-password" element={<ResetPasswordScreen key={location.search} />} />
       <Route path="/accept" element={<AcceptScreen />} />
       <Route path="/onboarding" element={<OnboardingRoute />} />
       <Route element={<RequireAuth />}>
@@ -165,6 +191,7 @@ function AppRoutes() {
         <Route path="/stock" element={<StockScreen />} />
         <Route path="/activity" element={<ActivityScreen />} />
         <Route path="/team" element={<TeamScreen />} />
+        <Route path="/plan" element={<PlanScreen />} />
         <Route path="/insights" element={<InsightsScreen />} />
         <Route path="/add-item" element={<AddItemRedirect />} />
         {Object.entries(RENAMED_ROUTES).map(([from, to]) => (
@@ -189,9 +216,10 @@ export function App() {
       {/* Sync navigations, so the nav cross-fade (AppLayout useNavClick) can flushSync the new page inside startViewTransition. */}
       <BrowserRouter useTransitions={false}>
         <SessionExpiredRedirect />
+        <EmailLinks />
         <ErrorBoundary>
           {/* Signed-out screens only; the app layout has its own skeleton fallback around its Outlet. */}
-          <Suspense fallback={null}>
+          <Suspense fallback={<BrandScreen />}>
             <AppRoutes />
           </Suspense>
         </ErrorBoundary>

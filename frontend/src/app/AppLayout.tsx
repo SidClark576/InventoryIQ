@@ -28,10 +28,14 @@ import {
   isLocalPreview,
   switchOrg,
   type OrgRecord,
+  type Plan,
 } from "@/api";
 import { InventoryProvider, useInventory } from "@/app/inventory-store";
+import { forgetSavedStock, outbox } from "@/app/offline";
 import { canEditRole } from "@/lib/org-shell";
 import { AccountActions, AccountMenu } from "@/components/account-menu";
+import { DeleteAccountDialog } from "@/components/delete-account-dialog";
+import { SyncBanner } from "@/components/sync-banner";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { dropOverlayHistoryFlag, useOverlayHistory } from "@/hooks/use-overlay-history";
 import { Label } from "@/components/ui/label";
@@ -56,8 +60,11 @@ import {
   setCurrentOrgName,
   setLocalLogout,
 } from "@/session";
-import { errorText } from "@/lib/errors";
+import { errorText, isNetworkError } from "@/lib/errors";
+import { plural } from "@/lib/format";
+import { isNativeApp } from "@/native-app";
 import { BrandMark } from "@/components/brand-mark";
+import { takeOrgs } from "@/app/login-preload";
 
 export type OrgShellContextValue = {
   orgs: OrgRecord[];
@@ -70,6 +77,9 @@ export type OrgShellContextValue = {
   refreshOrgs: () => Promise<void>;
   /** False for viewers. True for editor/admin/owner and in legacy (no-org) mode. */
   canEdit: boolean;
+  isOwner: boolean;
+  /** The current store's plan; undefined while plans are switched off on the server. */
+  plan: Plan | undefined;
 };
 
 const OrgShellContext = createContext<OrgShellContextValue | null>(null);
@@ -111,14 +121,14 @@ export function AppLayout() {
   const [orgEpoch, setOrgEpoch] = useState(0);
   const [switching, setSwitching] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const refreshOrgs = useCallback(async () => {
     try {
-      const data = await getOrgs();
-      setOrgs(data.orgs ?? []);
-    } catch {
+      setOrgs(takeOrgs() ?? (await getOrgs()).orgs ?? []);
+    } catch (err: unknown) {
       // GET /orgs is 403/404 where org tables are not deployed: legacy mode, Team hidden.
-      setOrgs([]);
+      if (!outbox || !isNetworkError(err)) setOrgs([]);
     } finally {
       setOrgsReady(true);
     }
@@ -152,15 +162,22 @@ export function AppLayout() {
         // Undo toasts would act on the old org's items.
         toast.dismiss();
         await refreshOrgs();
-        toast.success(`Switched to ${chosen?.name || "organization"}`);
+        toast.success(`Switched to ${chosen?.name || "store"}`);
       } catch (err: unknown) {
-        toast.error(errorText(err, "Failed to switch organization"));
+        toast.error(errorText(err, "Failed to switch store"));
       } finally {
         setSwitching(false);
       }
     },
     [orgs, refreshOrgs, switching],
   );
+
+  const leave = useCallback(() => {
+    forgetSavedStock();
+    clearSession();
+    if (isLocalPreview()) setLocalLogout();
+    navigate("/login", { replace: true });
+  }, [navigate]);
 
   const logout = useCallback(async () => {
     if (loggingOut) return;
@@ -176,25 +193,52 @@ export function AppLayout() {
         // Network error on logout is non-fatal — always clear local session
       }
     }
-    clearSession();
-    if (isLocalPreview()) setLocalLogout();
-    navigate("/login", { replace: true });
-  }, [loggingOut, navigate]);
+    const unsent = outbox?.list().length ?? 0;
+    if (unsent) {
+      toast.warning(`${plural(unsent, "stock change")} not sent yet`, {
+        description: "Kept on this phone. Log in again with the same email to send.",
+      });
+    }
+    leave();
+  }, [loggingOut, leave]);
 
   const shell = useMemo<OrgShellContextValue>(() => {
-    const canEdit = canEditRole(currentRoleOf(orgs), orgs.length);
-    return { orgs, orgsAvailable: orgs.length > 0, orgsReady, orgEpoch, refreshOrgs, canEdit };
+    const role = currentRoleOf(orgs);
+    const plan = orgs.find((org) => org.orgID === getCurrentOrg())?.plan;
+    return {
+      orgs,
+      orgsAvailable: orgs.length > 0,
+      orgsReady,
+      orgEpoch,
+      refreshOrgs,
+      canEdit: canEditRole(role, orgs.length),
+      isOwner: role === "owner",
+      plan,
+    };
   }, [orgs, orgsReady, orgEpoch, refreshOrgs]);
+
+  // A purchase that Google finished but the app never reported (closed too early, or a pending payment).
+  const syncPlan = isNativeApp() && shell.isOwner ? shell.plan?.id : undefined;
+  useEffect(() => {
+    if (!syncPlan) return;
+    void import("@/native-store")
+      .then(async ({ syncPurchases }) => {
+        if (await syncPurchases(getCurrentOrg(), syncPlan !== "free")) await refreshOrgs();
+      })
+      .catch(() => undefined); // the Plan screen has a Restore button that shows the error
+  }, [syncPlan, orgEpoch, refreshOrgs]);
 
   const account = {
     email,
     loggingOut,
+    onPlan: shell.plan ? () => void navigate("/plan") : undefined,
     onLogout: () => void logout(),
+    onDeleteAccount: () => setDeleting(true),
   };
 
   return (
     <OrgShellContext.Provider value={shell}>
-      <InventoryProvider orgEpoch={orgEpoch}>
+      <InventoryProvider orgEpoch={orgEpoch} onReconnect={refreshOrgs}>
         <div className="min-h-svh bg-background text-foreground md:flex">
           <a
             href="#main"
@@ -238,6 +282,7 @@ export function AppLayout() {
                     View only. Ask an admin for edit access.
                   </p>
                 )}
+                <SyncBanner canEdit={shell.canEdit} />
                 <Suspense fallback={<ScreenSkeleton />}>
                   <Outlet />
                 </Suspense>
@@ -246,12 +291,19 @@ export function AppLayout() {
           </div>
           <TabBar
             showTeam={orgs.length > 0}
-            email={email}
-            loggingOut={loggingOut}
-            onLogout={() => void logout()}
+            {...account}
             orgs={orgs}
             switching={switching}
             onSwitch={(id) => void changeOrg(id)}
+          />
+          <DeleteAccountDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            onOwnerChanged={refreshOrgs}
+            onDeleted={() => {
+              outbox?.forget();
+              leave();
+            }}
           />
         </div>
       </InventoryProvider>
@@ -272,7 +324,7 @@ function ScreenSkeleton() {
 function Brand() {
   return (
     <span className="flex items-center gap-2.5 font-heading text-base font-semibold tracking-tight">
-      <BrandMark />
+      <BrandMark className="brand-anchor" />
       Panindo
     </span>
   );
@@ -296,7 +348,7 @@ function OrgSwitcher({
   return (
     <div className="px-3 pb-4" id="org-switcher">
       <Label htmlFor="org-select" className="mb-1.5 px-2 text-xs text-muted-foreground">
-        Organization
+        Store
       </Label>
       {orgs.length > 0 ? (
         <Select
@@ -400,7 +452,9 @@ function TabBar({
   showTeam,
   email,
   loggingOut,
+  onPlan,
   onLogout,
+  onDeleteAccount,
   orgs,
   switching,
   onSwitch,
@@ -408,7 +462,9 @@ function TabBar({
   showTeam: boolean;
   email: string;
   loggingOut: boolean;
+  onPlan?: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   orgs: OrgRecord[];
   switching: boolean;
   onSwitch: (orgID: string) => void;
@@ -425,11 +481,11 @@ function TabBar({
   ] as const;
   const tabClass = (active: boolean) =>
     cn(
-      "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:bg-muted",
+      "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-xs font-medium outline-none focus-visible:bg-muted",
       active ? "text-foreground" : "text-muted-foreground",
     );
   const iconWrap = (active: boolean) =>
-    cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", active && "bg-primary/12");
+    cn("flex h-7 w-full max-w-12 items-center justify-center rounded-full transition-colors", active && "bg-primary/12");
 
   return (
     <>
@@ -437,7 +493,7 @@ function TabBar({
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 [view-transition-name:app-tabbar] border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-[repeat(5,minmax(max-content,1fr))]">
           {tabs.map((item) => (
             <li key={item.to}>
               <NavLink
@@ -452,7 +508,7 @@ function TabBar({
                     </span>
                     {item.label}
                     {item.to === "/today" && restock > 0 ? (
-                      <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-background tabular-nums">
+                      <span className="absolute top-1.5 right-[max(0px,50%-1.625rem)] min-w-4 rounded-full bg-warning px-1 text-center text-xs leading-4 font-semibold text-background tabular-nums">
                         {restock}
                         <span className="sr-only"> to restock</span>
                       </span>
@@ -537,7 +593,19 @@ function TabBar({
             <AccountActions
               email={email}
               loggingOut={loggingOut}
+              onPlan={
+                onPlan &&
+                (() => {
+                  dropOverlayHistoryFlag();
+                  setMoreOpen(false);
+                  onPlan();
+                })
+              }
               onLogout={onLogout}
+              onDeleteAccount={() => {
+                setMoreOpen(false);
+                onDeleteAccount();
+              }}
               orgPicker={{
                 orgs,
                 current: getCurrentOrg(),

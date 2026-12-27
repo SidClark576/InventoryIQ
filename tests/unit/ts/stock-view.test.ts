@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clampDelta } from "../../../frontend/src/screens/stock/stepper.ts";
 import { serialize } from "../../../frontend/src/lib/quantity-queue.ts";
-import { bulkDeleteNeedsConfirm, filterItems, groupingFromParam, matchesQuery } from "../../../frontend/src/screens/stock/stock-view.ts";
+import { bulkDeleteNeedsConfirm, filterItems, groupingFromParam, matchesQuery, sameBarcode } from "../../../frontend/src/screens/stock/stock-view.ts";
 
 describe("clampDelta", () => {
   test("stops at zero", () => {
@@ -80,4 +80,13 @@ describe("bulkDeleteNeedsConfirm", () => {
   test("every shown row selected (Select all) confirms", () => {
     assert.equal(bulkDeleteNeedsConfirm(3, 3), true);
   });
+});
+
+test("sameBarcode treats both readings of a UPC label as one code", () => {
+  assert.equal(sameBarcode("0012345678905", "012345678905"), true);
+  assert.equal(sameBarcode("012345678905", "0012345678905"), true);
+  assert.equal(sameBarcode("4800016644290", "4800016644290"), true);
+  assert.equal(sameBarcode("0012", "12"), false);
+  assert.equal(sameBarcode("", ""), false);
+  assert.equal(sameBarcode(undefined, "12"), false);
 });

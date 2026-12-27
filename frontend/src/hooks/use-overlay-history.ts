@@ -8,11 +8,17 @@ type OverlayEntry = {
 
 const stack: OverlayEntry[] = [];
 let ignorePops = 0;
+/** One overlay closed and another opened in the same step: the new entry waits until the old one's back() lands. */
+let pushAfterPop = false;
 let listening = false;
 
 function onPop() {
   if (ignorePops > 0) {
     ignorePops -= 1;
+    if (ignorePops === 0 && pushAfterPop) {
+      pushAfterPop = false;
+      window.history.pushState(withOverlayFlag(window.history.state), "");
+    }
     return;
   }
   const top = stack.pop();
@@ -47,10 +53,15 @@ export function useOverlayHistory(open: boolean, onClose: () => void) {
       popped: false,
     };
     stack.push(entry);
-    window.history.pushState(withOverlayFlag(window.history.state), "");
+    if (ignorePops > 0) pushAfterPop = true;
+    else window.history.pushState(withOverlayFlag(window.history.state), "");
     return () => {
       const index = stack.lastIndexOf(entry);
       if (index >= 0) stack.splice(index, 1);
+      if (pushAfterPop) {
+        pushAfterPop = false;
+        return;
+      }
       if (shouldPopHistoryOnUiClose(entry.popped, window.history.state)) {
         ignorePops += 1;
         window.history.back();

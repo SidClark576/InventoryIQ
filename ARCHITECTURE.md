@@ -72,13 +72,13 @@ the Lambda) → item write + audit log write in one `TransactWriteItems`.
 
 **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`, checked with
 `has_role(have, need)`. Exactly one owner per org. Seat cap via
-`ORG_SEAT_CAP` (default 5). Role is looked up live per request
+the store's plan (`PLANS` in `_org.py`; switched on by `PLANS_ON=1`). Role is looked up live per request
 (`_org.get_membership`), never cached in the token, so removal is instant.
 
 **Backend Lambda catalog:** see `AGENTS.md` §2 for the full annotated list
 (`AddItem.py`, `GetAllItems.py`, `UpdateItem.py`, `DeleteItem.py`/
 `RestoreItem.py`/`PurgeDeletedItems.py`, `GetCategories.py`,
-`GetTransactions.py`, `LowItemInsight.py`, `BulkImport*.py`,
+`GetTransactions.py`, `LowItemInsight.py`, `BulkImport.py`,
 `BarcodeLookup.py`, `CascadeDeleteUser.py`, `DailyAlert.py`,
 `Orgs.py`, `OrgMembers.py`, `OrgInvites.py`, `_org.py`, `_logging.py`).
 
@@ -132,7 +132,8 @@ sufficiency: that's a second, per-request check.
 - **Soft-deletes:** `DeleteItem` sets `deletedAt`/`deletedBy`, never purges.
   Reads filter `deletedAt`. `PurgeDeletedItems` sweeps after 30 days.
 - **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser`
-  via DynamoDB Streams across all user-owned tables.
+  via DynamoDB Streams. It erases the stores the user owned alone; rows in
+  other people's stores stay, with `userID` removed.
 - **Scheduled jobs:** `DailyAlert.py` (daily SNS stock summary),
   `PurgeDeletedItems.py` (30-day sweep).
 - **Error tracking:** Sentry via `_logging.capture_error` (Python) /

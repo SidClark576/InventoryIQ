@@ -48,9 +48,10 @@ def ddb(monkeypatch):
         res = boto3.resource('dynamodb')
         _table(res, 'InventoryIQ', 'itemID', gsis=('userID', 'orgID'))
         _table(res, 'InventoryTransactions', 'transactionID', gsis=('userID', 'orgID'))
-        _table(res, 'ImportJobs', 'jobId')
-        _table(res, 'OrgMembers', 'orgID', 'userID')
-        _table(res, 'OrgInvites', 'inviteTokenHash', gsis=('orgID',))
+        _table(res, 'OrgMembers', 'orgID', 'userID', gsis=('userID',))
+        _table(res, 'OrgInvites', 'inviteTokenHash', gsis=('orgID', 'email'))
+        _table(res, 'Users', 'Email')
+        _table(res, 'AuthAttempts', 'email')
         res.Table('OrgMembers').put_item(Item={'orgID': 'o1', 'userID': 'a@b.co', 'role': 'editor', 'status': 'active'})
         yield res
 

@@ -45,7 +45,8 @@ grep -rn "\[OPERATOR LEGAL NAME\]\|\[MAILING ADDRESS\]\|\[EFFECTIVE DATE\]\|\[CI
 - **delete-account:** the page says activity-log entries a deleted user made in stores they didn't own stay in that store's log. Confirm this matches the deletion code (PRD R10.2).
 - **Android-only for now (2026-10-12):** all Apple/iOS wording was removed (App Store, Sign in with Apple, APNs, the Apple EULA section). When the iOS app is planned, re-add: the Apple processor row in privacy, Apple sign-in and relay-email wording, the Apple cancel link (https://support.apple.com/en-us/118428), and the App Store terms section (Apple's minimum EULA terms).
 - **privacy, section 8:** the cross-border safeguard sentence is general. A lawyer may want specific wording (for example, data processing agreements with each provider).
-- **FAQ and support:** Android 7+ comes from the PRD build floor. Update them if the floor changes.
+- **FAQ and support:** Android 8+ is `minSdkVersion` 26 in `android/variables.gradle`. Update them if it changes.
+- **privacy, terms, support:** they list only what the product does today. Add push alerts, offline use, Google sign-in or analytics back when they ship. Server logs are kept 7 days (CloudWatch retention).
 - Prices on the home page and in the terms must match the Play Console price points.
 
 ## Deploy (Cloudflare Pages)

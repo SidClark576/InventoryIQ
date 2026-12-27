@@ -97,6 +97,9 @@ def _handle(event, context):
             return err
         user_id = ctx['user_id']
         org_id = ctx['org_id']
+        err = _org.over_item_limit(dynamodb.Table(TABLE), org_id)
+        if err:
+            return err
 
         item_id   = str(uuid.uuid4())
         timestamp = datetime.now(timezone.utc).isoformat()

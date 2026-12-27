@@ -255,6 +255,7 @@ def test_function_error_maps_to_502(invoke_proxy, monkeypatch):
 @pytest.mark.parametrize('mode,via', [('invoke', 'lambda'), ('', 'http')])
 def test_proxy_mode_picks_invoke_or_http(proxy, monkeypatch, mode, via):
     monkeypatch.setattr(proxy, 'PROXY_MODE', mode)
+    monkeypatch.setattr(proxy._org, 'user_exists', lambda user_id: user_id == 'u@x.co')
     fn, up = _Lambda(OK), _Upstream(lambda req: _Ok())
     monkeypatch.setattr(proxy, '_invoke_lambda', fn)
     monkeypatch.setattr(proxy.urllib.request, 'urlopen', up)
@@ -262,6 +263,16 @@ def test_proxy_mode_picks_invoke_or_http(proxy, monkeypatch, mode, via):
              'headers': {'x-session-token': jwt_for('s', 'u@x.co')}}
     assert proxy.lambda_handler(event, None)['statusCode'] == 200
     assert (len(fn.calls), len(up.requests)) == ((1, 0) if via == 'lambda' else (0, 1))
+
+
+@pytest.mark.parametrize('exists,org,status', [(False, None, 401), (False, 'o1', 401), (True, 'o1', 403)])
+def test_deleted_account_is_signed_out_but_a_removed_member_is_not(proxy, monkeypatch, exists, org, status):
+    monkeypatch.setattr(proxy._org, 'user_exists', lambda user_id: exists)
+    monkeypatch.setattr(proxy._org, 'get_membership', lambda org_id, user_id: None)
+    monkeypatch.setattr(proxy, '_forward', lambda *a, **kw: pytest.fail('request reached the backend'))
+    event = {'httpMethod': 'GET', 'pathParameters': {'proxy': 'orgs'},
+             'headers': {'x-session-token': jwt_for('s', 'gone@x.co'), **({'x-iq-org': org} if org else {})}}
+    assert proxy.lambda_handler(event, None)['statusCode'] == status
 
 
 # ── JWT secret from SSM (JWT_SECRET_PARAM) ────────────────────────────────────

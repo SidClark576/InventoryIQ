@@ -17,7 +17,7 @@ type AdjustControlsProps = {
 
 export function AdjustControls({ item, initialReason = null }: AdjustControlsProps) {
   const { setQuantityOptimistic } = useStockActions();
-  const { pendingIDs } = useInventory();
+  const { pendingIDs, offline } = useInventory();
   const [amount, setAmount] = useState("1");
   const [reason, setReason] = useState<Reason | null>(initialReason);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export function AdjustControls({ item, initialReason = null }: AdjustControlsPro
       <h3 id="adjust-heading" className="text-sm font-semibold">
         Adjust stock
       </h3>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
@@ -71,7 +71,7 @@ export function AdjustControls({ item, initialReason = null }: AdjustControlsPro
               apply(reason === "Received" ? "add" : "remove");
             }
           }}
-          className="h-10 w-20 text-center text-base font-semibold tabular-nums"
+          className="mx-auto h-10 w-20 touch:min-h-12 text-center text-base font-semibold tabular-nums"
         />
         <Button
           type="button"
@@ -112,7 +112,7 @@ export function AdjustControls({ item, initialReason = null }: AdjustControlsPro
         {error}
       </p>
       <p className="-mt-2 min-h-4 text-xs text-muted-foreground" role="status">
-        {saving ? "Saving…" : ""}
+        {saving ? (offline ? "Saved on this phone. Sends when you're online." : "Saving…") : ""}
       </p>
     </section>
   );

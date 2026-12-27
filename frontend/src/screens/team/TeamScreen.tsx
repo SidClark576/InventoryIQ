@@ -23,8 +23,8 @@ import { errorText } from "@/lib/errors";
 type Member = { userID?: string; email?: string; role?: string };
 type PendingInvite = { email?: string; role?: string };
 
-// Mirrors ORG_SEAT_CAP's default in lambda/_org.py; members plus pending invites count.
-const SEAT_CAP = 5;
+// Members plus pending invites count. Used while the server has plans switched off (Pro's limit in lambda/_org.py).
+const DEFAULT_SEATS = 5;
 
 const ROLES = [
   { value: "viewer", label: "Viewer" },
@@ -112,7 +112,7 @@ function StoreNameSection({ orgID, current, isOwner, onSaved }: { orgID: string;
 }
 
 export function TeamScreen() {
-  const { orgs, orgEpoch, orgsAvailable, orgsReady, refreshOrgs } = useOrgShell();
+  const { orgs, orgEpoch, orgsAvailable, orgsReady, refreshOrgs, plan } = useOrgShell();
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,7 +161,8 @@ export function TeamScreen() {
 
   const storeName = orgs.find((org) => org.orgID === orgID)?.name || getCurrentOrgName();
   const used = members.length + invites.length;
-  const full = used >= SEAT_CAP;
+  const seats = plan?.seats ?? DEFAULT_SEATS;
+  const full = used >= seats;
 
   async function onInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -200,7 +201,7 @@ export function TeamScreen() {
           <UsersThreeIcon className="size-8 text-muted-foreground" />
           <p className="font-medium">Team features aren't available here yet</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            This workspace runs without organizations, so there is no one to invite. Stock and activity work as usual.
+            This store runs without a team, so there is no one to invite. Stock and activity work as usual.
           </p>
         </div>
       </div>
@@ -211,7 +212,7 @@ export function TeamScreen() {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <PageHeader
         title="Team"
-        description={storeName || "Who can see and change this organization's stock."}
+        description={storeName || "Who can see and change this store's stock."}
         actions={
           <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadToken((token) => token + 1)}>
             <ArrowClockwiseIcon />
@@ -230,11 +231,11 @@ export function TeamScreen() {
             Seats
           </h2>
           <span id="org-status" className="text-sm tabular-nums">
-            {loading ? "…" : `${used} of ${SEAT_CAP} used`}
+            {loading ? "…" : `${used} of ${seats} used`}
           </span>
         </div>
         <div className="flex gap-1" aria-hidden>
-          {Array.from({ length: SEAT_CAP }, (_, index) => (
+          {Array.from({ length: Math.max(seats, used) }, (_, index) => (
             <span
               key={index}
               className={cn(
@@ -347,7 +348,7 @@ export function TeamScreen() {
             </Button>
           </form>
           <p className="text-xs text-muted-foreground">
-            {full ? `All ${SEAT_CAP} seats are taken.` : ROLE_HELP[role]}
+            {full ? `All ${seats} seats are taken.${plan?.id === "free" ? " Pro has 5." : ""}` : ROLE_HELP[role]}
           </p>
         </section>
       ) : null}

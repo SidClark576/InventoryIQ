@@ -123,7 +123,7 @@ Rebrand InventoryIQ as **Panindo** and launch it on **Android (Google Play)** fi
 - Counts sync as an exact number, with the conflict prompt described above. Only Editors and above can count. Counts appear in the activity log as their own type ("Count: 40, was 38").
 - Each queued change applies exactly once, even after retries or a crash.
 - Creating, editing, or deleting items requires a connection in v1, and those controls show as disabled while offline.
-- The queue is stored in native SQLite, not web storage, because iOS can erase web-view localStorage and IndexedDB under storage pressure.
+- The queue is stored natively, not in web storage, because iOS can erase web-view localStorage and IndexedDB under storage pressure. Android uses the secure storage plugin already in the app (encrypted, written in one step) instead of SQLite.
 - Each queued change is tagged with its org. Switching orgs offline never mixes queues.
 - A change older than 7 days that hasn't synced moves to "Needs attention" instead of being sent automatically.
 - The device time is kept as "counted at" for the record. Server time decides ordering and conflicts, so a wrong phone clock can't corrupt history.
@@ -136,12 +136,11 @@ Rebrand InventoryIQ as **Panindo** and launch it on **Android (Google Play)** fi
 | Seats (every member counts, Viewers included) | 2 | 5 | 25 |
 | Scan, push, offline, CSV import & export | ✅ | ✅ | ✅ |
 | Insights | — | ✅ | ✅ |
-| US | $0 | $9.99/mo · $99/yr | $29.99/mo · $299/yr |
-| Philippines | ₱0 | ₱199/mo · ₱1,990/yr | ₱599/mo · ₱5,990/yr |
+| Price (pesos; Google Play converts elsewhere) | ₱0 | ₱199/mo · ₱1,990/yr | ₱599/mo · ₱5,990/yr |
 
 - Purchases go through **Google Play Billing only** (StoreKit joins in Phase 6). There is no web checkout at launch. Plans are monthly or annual auto-renewing subscriptions. Restore Purchases is supported.
 - The plan belongs to the **org**. Only the Owner buys it. A plan bought on Android is active on the web too, and later on iOS.
-- A **14-day Pro free trial** runs through the store's free-trial offer, once per org.
+- A **14-day Pro free trial** runs through the store's free-trial offer; Google allows it once per Google account.
 - Each person can **own one Free org**. They can join any number of orgs as a member.
 - **Limits are enforced on the server.** An org over its limit becomes read-only for new items and seats, and nothing is deleted.
 - **A CSV import that would exceed the limit is blocked** with a preview before anything is written, and the message "upgrade or start a trial in the app". A file is never half-imported.
@@ -263,7 +262,7 @@ Each gap below names what exists today and what launch needs.
 - No version mechanism exists today. The app sends `X-Client-Version`. Below the minimum supported version, the backend returns `426`, and the app shows the forced-update screen.
 
 **10.10 Imports (Phase 0)**
-- The import bucket doesn't exist live, and the import Lambdas aren't deployed. Define them in SAM. Use a presigned POST with a file-size limit; the current PUT has no size cap.
+- The app sends a CSV in batches of 100 rows (`BulkImport`), so there is no upload bucket and no background job. Live since 2026-12-25.
 
 ### R11. Edge cases
 

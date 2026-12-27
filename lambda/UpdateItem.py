@@ -1,4 +1,5 @@
 import json
+import random
 import uuid
 import boto3
 import os
@@ -59,6 +60,8 @@ def _handle(event, context):
     8. Return 200 with reconstructed updated item + ETag header
 
     Returns 412 on TransactionCanceledException (concurrent version conflict).
+
+    A body with `delta` (+N/-N) takes the other path, _adjust: no If-Match, Idempotency-Key required.
     """
     try:
         item_id = event.get('pathParameters', {}).get('itemID')
@@ -76,6 +79,8 @@ def _handle(event, context):
             return err
         user_id = ctx['user_id']
         org_id = ctx['org_id']
+        if 'delta' in body:
+            return _adjust(item_id, body, _org.header(headers, 'idempotency-key'), ctx)
 
         changes = {k: body[k] for k in _TEXT_FIELDS if k in body}
         for name, integer in _NUMBER_FIELDS:
@@ -136,27 +141,10 @@ def _handle(event, context):
         update_expr     = 'SET ' + ', '.join(update_parts)
         ddb_expr_values = {k: serializer.serialize(v) for k, v in expr_values.items()}
 
-        # Determine transaction type for audit log
         qty_before = int(existing.get('quantity', 0))
         qty_after  = changes.get('quantity', qty_before)
-        if   qty_after > qty_before: change_type = 'stock_in'
-        elif qty_after < qty_before: change_type = 'stock_out'
-        else:                         change_type = 'update'
-
-        tx_item = {
-            'transactionID' : str(uuid.uuid4()),
-            'itemID'        : item_id,
-            'itemName'      : body.get('name', existing.get('name', '')),
-            'userID'        : user_id or existing.get('userID', ''),
-            'changeType'    : change_type,
-            'quantityBefore': qty_before,
-            'quantityAfter' : qty_after,
-            'quantityDelta' : qty_after - qty_before,
-            'notes'         : body.get('notes', ''),
-            'createdAt'     : timestamp,
-        }
-        if org_id:
-            tx_item['orgID'] = org_id
+        tx_item = _tx_row(str(uuid.uuid4()), existing, ctx, qty_before, qty_after, body.get('notes', ''), timestamp)
+        tx_item['itemName'] = body.get('name', tx_item['itemName'])
 
         # Atomic write: update item with version guard + log transaction
         # ConditionExpression '#ver = :v' catches concurrent writes that slipped past
@@ -200,7 +188,85 @@ def _handle(event, context):
         return response(500, {'error': 'Internal Server Error'})
 
 
+def _adjust(item_id, body, key, ctx):
+    """Stock in/out as `delta` (+N/-N) on top of whatever the server has now, so two phones can both count.
+    No If-Match. The activity row's id comes from the Idempotency-Key: once that row exists the change is saved,
+    and sending it again only repeats the answer, even if the item was deleted in the meantime."""
+    delta, notes, made_at = body['delta'], body.get('notes', ''), body.get('at', '')
+    if type(delta) is not int or not 0 < abs(delta) <= MAX_DELTA:
+        return response(400, {'error': 'delta must be a whole number other than 0',
+                              'code': 'INVALID_FIELD', 'field': 'delta'})
+    if not all(isinstance(text, str) and len(text) <= MAX_TEXT for text in (notes, made_at)):
+        return response(400, {'error': 'notes and at must be short text', 'code': 'INVALID_FIELD', 'field': 'notes'})
+    if not key:
+        return response(400, {'error': 'Idempotency-Key header required'})
+    tx_id = str(uuid.uuid5(uuid.NAMESPACE_OID, '|'.join((ctx['org_id'] or '', ctx['user_id'], item_id, key))))
+
+    for attempt in range(ADJUST_TRIES):
+        saved = dynamodb.Table(TX_TABLE).get_item(Key={'transactionID': tx_id}, ConsistentRead=True).get('Item')
+        existing = table.get_item(Key={'itemID': item_id}, ConsistentRead=True).get('Item')
+        if saved:
+            return response(200, {'message': 'Already saved', 'item': _logging.plain(existing) if existing else None,
+                                  'applied': int(saved['quantityDelta'])})
+        if not existing:
+            return response(404, {'error': 'Item not found'})
+        if not _org.item_in_scope(existing, ctx['org_id'], ctx['user_id']):
+            return response(403, {'error': 'Forbidden: item is outside this organization'})
+        if existing.get('deletedAt'):
+            return response(410, ITEM_DELETED)
+
+        before = int(existing.get('quantity', 0))
+        after = max(0, before + delta)
+        timestamp = datetime.now(timezone.utc).isoformat()
+        changed = {'quantity': after, 'updatedAt': timestamp, 'version': int(existing.get('version', 0)) + 1}
+        values = {':q': after, ':ts': timestamp, ':newv': changed['version']}
+        same_version = 'attribute_not_exists(#ver)'
+        if 'version' in existing:
+            same_version, values[':v'] = '#ver = :v', existing['version']
+        tx_item = _tx_row(tx_id, existing, ctx, before, after, notes, timestamp)
+        if made_at:
+            tx_item['madeAt'] = made_at
+        try:
+            ddb_client.transact_write_items(TransactItems=[
+                {'Update': {'TableName': TABLE, 'Key': {'itemID': {'S': item_id}},
+                            'UpdateExpression': 'SET quantity = :q, updatedAt = :ts, #ver = :newv',
+                            'ConditionExpression': f'{same_version} AND attribute_not_exists(deletedAt)',
+                            'ExpressionAttributeNames': {'#ver': 'version'},
+                            'ExpressionAttributeValues': {k: serializer.serialize(v) for k, v in values.items()}}},
+                {'Put': {'TableName': TX_TABLE, 'Item': {k: serializer.serialize(v) for k, v in tx_item.items()},
+                         'ConditionExpression': 'attribute_not_exists(transactionID)'}},
+            ])
+            return response(200, {'message': 'Item updated', 'item': _logging.plain({**existing, **changed}),
+                                  'applied': after - before}, extra_headers={'ETag': str(changed['version'])})
+        except ClientError as e:
+            if e.response['Error']['Code'] != 'TransactionCanceledException':
+                raise
+            _time.sleep(random.uniform(0, 0.05 * 2 ** attempt))
+    return response(503, {'error': 'This item is busy. Try again.'})
+
+
+def _tx_row(tx_id, item, ctx, before, after, notes, timestamp):
+    row = {
+        'transactionID' : tx_id,
+        'itemID'        : item['itemID'],
+        'itemName'      : item.get('name', ''),
+        'userID'        : ctx['user_id'] or item.get('userID', ''),
+        'changeType'    : 'stock_in' if after > before else 'stock_out' if after < before else 'update',
+        'quantityBefore': before,
+        'quantityAfter' : after,
+        'quantityDelta' : after - before,
+        'notes'         : notes,
+        'createdAt'     : timestamp,
+    }
+    if ctx['org_id']:
+        row['orgID'] = ctx['org_id']
+    return row
+
+
 response = _logging.response
+MAX_DELTA = 10 ** 9
+MAX_TEXT = 500
+ADJUST_TRIES = 5
 ITEM_DELETED = {'error': 'Item has been deleted', 'code': 'ITEM_DELETED'}
 _TEXT_FIELDS = ('name', 'category', 'description', 'barcode', 'supplierID')
 _NUMBER_FIELDS = (('quantity', True), ('price', False), ('lowStockThreshold', True))

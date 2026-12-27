@@ -90,6 +90,7 @@ def test_sentry_event_drops_secrets(monkeypatch):
     log = _load(monkeypatch)
     assert seen['before_send'] is log._scrub_event
     assert seen['before_send_transaction'] is log._scrub_event
+    assert seen['include_local_variables'] is False  # frames of a failed deletion hold the typed password
     assert not seen.get('traces_sample_rate')  # SEC-2: no tracing, transactions would carry request headers
     event = {'request': {
         'url': 'https://api.example/prod/proxy/org-invites/SECRETINVITE/accept',

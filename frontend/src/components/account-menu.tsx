@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BuildingsIcon, CaretUpDownIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretUpDownIcon, CrownSimpleIcon, DesktopIcon, MoonIcon, SignOutIcon, SunIcon, TrashIcon } from "@phosphor-icons/react";
 import { useTheme } from "next-themes";
 import type { OrgRecord } from "@/api";
 import { useOverlayHistory } from "@/hooks/use-overlay-history";
@@ -28,10 +28,12 @@ type OrgPicker = {
 type AccountMenuProps = {
   email: string;
   loggingOut: boolean;
+  /** Missing while plans are switched off. */
+  onPlan?: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   /** Sidebar trigger fills the width and opens upward. */
   variant?: "header" | "sidebar";
-  /** Organization choices, shown in the menu where the sidebar switcher is hidden. */
   orgPicker?: OrgPicker;
 };
 
@@ -48,12 +50,17 @@ const THEME_OPTIONS = [
 export function AccountActions({
   email,
   loggingOut,
+  onPlan,
   onLogout,
+  onDeleteAccount,
   orgPicker,
 }: {
   email: string;
   loggingOut: boolean;
+  /** Missing while plans are switched off. */
+  onPlan?: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => void;
   orgPicker?: OrgPicker;
 }) {
   const { theme = "system", setTheme } = useTheme();
@@ -62,7 +69,7 @@ export function AccountActions({
       <p className="truncate px-1 text-sm text-muted-foreground">{email || "Signed in"}</p>
       {orgPicker && orgPicker.orgs.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <p className="px-1 text-xs text-muted-foreground">Organization</p>
+          <p className="px-1 text-xs text-muted-foreground">Store</p>
           {orgPicker.orgs.map((org) => (
             <Button
               key={org.orgID}
@@ -97,9 +104,24 @@ export function AccountActions({
           ))}
         </div>
       </div>
+      {onPlan ? (
+        <Button type="button" variant="ghost" className="h-11 justify-start" onClick={onPlan}>
+          <CrownSimpleIcon />
+          Plan
+        </Button>
+      ) : null}
       <Button type="button" variant="ghost" className="h-11 justify-start" disabled={loggingOut} onClick={onLogout}>
         <SignOutIcon />
         Log out
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-11 justify-start text-destructive hover:text-destructive"
+        onClick={onDeleteAccount}
+      >
+        <TrashIcon />
+        Delete account
       </Button>
     </div>
   );
@@ -108,7 +130,9 @@ export function AccountActions({
 export function AccountMenu({
   email,
   loggingOut,
+  onPlan,
   onLogout,
+  onDeleteAccount,
   variant = "header",
   orgPicker,
 }: AccountMenuProps) {
@@ -156,7 +180,7 @@ export function AccountMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Organization</DropdownMenuLabel>
+              <DropdownMenuLabel>Store</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={orgPicker.current}
                 onValueChange={(next) => {
@@ -179,9 +203,19 @@ export function AccountMenu({
           <ThemeRadioGroup />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {onPlan ? (
+          <DropdownMenuItem onClick={onPlan}>
+            <CrownSimpleIcon />
+            Plan
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem disabled={loggingOut} onClick={onLogout}>
           <SignOutIcon />
           Log out
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={onDeleteAccount}>
+          <TrashIcon />
+          Delete account
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

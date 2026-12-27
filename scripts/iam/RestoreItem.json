@@ -26,6 +26,16 @@
       ]
     },
     {
+      "Sid": "InventoryIQCount",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:Query"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/InventoryIQ/index/orgID-index"
+      ]
+    },
+    {
       "Sid": "InventoryTransactions",
       "Effect": "Allow",
       "Action": [
@@ -43,6 +53,16 @@
       ],
       "Resource": [
         "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers"
+      ]
+    },
+    {
+      "Sid": "Organizations",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Organizations"
       ]
     }
   ]

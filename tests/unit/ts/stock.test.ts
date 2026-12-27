@@ -6,7 +6,7 @@ import {
   restockQueue,
   thresholdOf,
 } from "../../../frontend/src/lib/dashboardStats.ts";
-import { reasonAllows, reasonNote } from "../../../frontend/src/lib/reasons.ts";
+import { reasonAllows, reasonNote, storedNote } from "../../../frontend/src/lib/reasons.ts";
 import { parseCsv, toCsv } from "../../../frontend/src/lib/csv.ts";
 import { nextUncounted } from "../../../frontend/src/screens/stock/count.ts";
 
@@ -64,15 +64,24 @@ describe("reasons", () => {
     assert.equal(reasonNote("Damaged", "remove", 1), "Damaged: 1");
     assert.equal(reasonNote("Received", "add", 12), "Received 12");
     assert.equal(reasonNote("Count fix", "add", 3), "Count fix");
-    assert.equal(reasonNote(null, "remove", 4), "Used 4");
+    assert.equal(reasonNote(null, "remove", 4), "Sold 4");
     assert.equal(reasonNote(null, "add", 4), "Received 4");
+  });
+
+  test("a queued change keeps the word it was saved with", () => {
+    assert.equal(storedNote("Used", -5), "Used 5");
+    assert.equal(storedNote("", -5), "Sold 5");
+    assert.equal(storedNote("", 5), "Received 5");
+    assert.equal(storedNote("Undo", 5), "Undo");
+    assert.equal(storedNote("Waste", -2), "Waste: 2");
+    assert.equal(storedNote("Count fix", -2), "Count fix");
   });
 });
 
 describe("csv", () => {
   test("round-trips quotes, commas and empty cells", () => {
     const text = toCsv(["name", "notes"], [["Milk, oat", 'say "hi"'], ["Tea", null]]);
-    assert.deepEqual(parseCsv(text), [
+    assert.deepEqual(parseCsv(text).map((row) => row.cells), [
       { name: "Milk, oat", notes: 'say "hi"' },
       { name: "Tea", notes: "" },
     ]);
@@ -80,15 +89,18 @@ describe("csv", () => {
 
   test("neutralises formula-like text but keeps negative numbers", () => {
     const text = toCsv(["name", "qty"], [['=HYPERLINK("x")', -2], ["@cmd", 3], ["Milk", 1]]);
-    assert.deepEqual(parseCsv(text), [
+    assert.deepEqual(parseCsv(text).map((row) => row.cells), [
       { name: `'=HYPERLINK("x")`, qty: "-2" },
       { name: "'@cmd", qty: "3" },
       { name: "Milk", qty: "1" },
     ]);
   });
 
-  test("skips blank lines and handles CRLF", () => {
-    assert.deepEqual(parseCsv("name,quantity\r\nCups,4\r\n\r\n"), [{ name: "Cups", quantity: "4" }]);
+  test("skips empty lines, keeps the file's line numbers and handles CRLF", () => {
+    assert.deepEqual(parseCsv("name,quantity\r\n\r\nCups,4\r\n,,\r\nTea,1\r\n"), [
+      { line: 3, cells: { name: "Cups", quantity: "4" } },
+      { line: 5, cells: { name: "Tea", quantity: "1" } },
+    ]);
     assert.deepEqual(parseCsv(""), []);
   });
 });

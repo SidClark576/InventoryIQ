@@ -6,12 +6,17 @@ Routes (behind Proxy, which injects x-iq-user):
   PUT    /orgs/{id}                  -> update store fields (owner only; PATCH too, but CORS has no PATCH)
   POST   /orgs/{id}/transfer-owner   -> transfer ownership (owner only)
   DELETE /orgs/{id}                  -> delete a solo org (owner only)
+  POST   /account/delete             -> delete the signed-in user's account (password required)
 """
+import hashlib
+import hmac
 import json
+import os
 import re
 import time as _time
 from datetime import datetime, timezone
 import boto3
+from boto3.dynamodb.conditions import Key
 import _logging
 import _org
 
@@ -20,7 +25,12 @@ response = _logging.response
 STORE_FIELDS = ('name', 'storeType', 'country', 'currency', 'onboardedAt')
 STORE_TYPES = {'sari-sari', 'grocery', 'pharmacy', 'hardware', 'other'}
 
+# Shared with Authentication.mjs, so guesses here and at login count toward the same lockout.
+AUTH_ATTEMPTS_TABLE = os.environ.get('AUTH_ATTEMPTS_TABLE', 'AuthAttempts')
+MAX_FAILURES, LOCKOUT_SECONDS = 5, 15 * 60
+
 _client = boto3.client('dynamodb')
+_attempts = boto3.resource('dynamodb').Table(AUTH_ATTEMPTS_TABLE)
 
 
 def lambda_handler(event, context):
@@ -48,6 +58,9 @@ def _handle(event):
     org_id = pp.get('id') or pp.get('orgID')
 
     try:
+        if path.endswith('/account/delete'):
+            return _delete_account(event, user_id)
+
         if method == 'GET' and not org_id:
             return response(200, {'orgs': _org.list_user_orgs(user_id)})
 
@@ -159,7 +172,8 @@ def _transfer(event, org_id, user_id, role):
                 'Key': {'orgID': {'S': org_id}, 'userID': {'S': user_id}},
                 'UpdateExpression': 'SET #r = :admin',
                 'ExpressionAttributeNames': {'#r': 'role'},
-                'ExpressionAttributeValues': {':admin': {'S': 'admin'}}}},
+                'ExpressionAttributeValues': {':admin': {'S': 'admin'}, ':owner': {'S': 'owner'}},
+                'ConditionExpression': '#r = :owner'}},  # two transfers at once must not leave two owners
             {'Update': {
                 'TableName': _org.ORGS_TABLE,
                 'Key': {'orgID': {'S': org_id}},
@@ -169,3 +183,80 @@ def _transfer(event, org_id, user_id, role):
     except _client.exceptions.TransactionCanceledException:
         return response(409, {'error': 'Transfer failed — member state changed, retry'})
     return response(200, {'message': 'Ownership transferred', 'newOwner': target})
+
+
+def _delete_account(event, user_id):
+    body, err = _logging.json_body(event)
+    if err:
+        return err
+    now = int(_time.time())
+    attempts = _attempts.get_item(Key={'email': user_id}).get('Item') or {}
+    if attempts.get('failCount', 0) >= MAX_FAILURES and attempts.get('ttl', now) >= now:
+        return response(429, {'error': 'Too many attempts. Please wait 15 minutes.'})
+    user = _org._users.get_item(Key={'Email': user_id}).get('Item')
+    if not user:
+        return response(401, {'error': 'Unauthorized'})
+    # Same parameters as Node's scryptSync defaults in Authentication.mjs.
+    given = hashlib.scrypt(str(body.get('password') or '').encode(), salt=user['salt'].encode(),
+                           n=16384, r=8, p=1, dklen=64).hex()
+    if not hmac.compare_digest(given, user['passwordHash']):
+        _attempts.update_item(
+            Key={'email': user_id},
+            UpdateExpression='ADD failCount :one SET #ttl = if_not_exists(#ttl, :ttl)',
+            ExpressionAttributeNames={'#ttl': 'ttl'},
+            ExpressionAttributeValues={':one': 1, ':ttl': now + LOCKOUT_SECONDS})
+        # 403, not 401: the web client signs the user out on a 401.
+        return response(403, {'error': 'That password is not right.'})
+    return close_account(user_id, body.get('eraseStores') or [])
+
+
+def close_account(user_id, shown=None):
+    """Atomically remove the login and every membership, and mark the user's own stores deleted.
+
+    Removing the Users row fires CascadeDeleteUser, which erases the data. Use this, not a manual row delete, for
+    deletion requests by email: a manual delete leaves the memberships and the store behind.
+    `shown`: the stores the user was told would be erased; None skips that check.
+    """
+    # shortcut: one transaction holds 100 writes (about 49 stores per person); split it if anyone gets near that
+    rows = _org._members.query(IndexName='userID-index', KeyConditionExpression=Key('userID').eq(user_id))['Items']
+    orgs = _org._batch_get_orgs([m['orgID'] for m in rows])
+    live = {k: o for k, o in orgs.items() if not o.get('deletedAt')}
+    shared = [{'orgID': m['orgID'], 'name': live[m['orgID']].get('name', '')} for m in rows
+              if m.get('role') == 'owner' and m['orgID'] in live and int(live[m['orgID']].get('memberCount', 1)) > 1]
+    if shared:
+        return response(409, {'error': 'Choose a new owner for your store first.', 'stores': shared})
+    erased = {m['orgID'] for m in rows if m.get('role') == 'owner' and m['orgID'] in live}
+    if shown is not None and not erased <= set(shown):
+        return response(409, {'error': 'Your stores changed just now. Check the list and try again.'})
+
+    now = datetime.now(timezone.utc).isoformat()
+    writes = [{'Delete': {'TableName': _org.USERS_TABLE, 'Key': {'Email': {'S': user_id}},
+                          'ConditionExpression': 'attribute_exists(Email)'}},
+              # Names the account until CascadeDeleteUser has finished, so a failed erasure can be found and rerun.
+              # Upper case: the login lockout writes lowercase keys, so it can never touch this row.
+              {'Put': {'TableName': AUTH_ATTEMPTS_TABLE,
+                       'Item': {'email': {'S': f'DELETING#{user_id}'}, 'startedAt': {'S': now}}}}]
+    for m in rows:
+        org_id, role = m['orgID'], m.get('role')
+        writes.append({'Delete': {
+            'TableName': _org.MEMBERS_TABLE, 'Key': {'orgID': {'S': org_id}, 'userID': {'S': user_id}},
+            # A transfer or role change since the read above must not slip through.
+            'ConditionExpression': '#r = :r', 'ExpressionAttributeNames': {'#r': 'role'},
+            'ExpressionAttributeValues': {':r': {'S': role}}}})
+        if org_id not in live:
+            continue
+        update = {'TableName': _org.ORGS_TABLE, 'Key': {'orgID': {'S': org_id}}}
+        if role == 'owner':
+            update.update(UpdateExpression='SET deletedAt = :d',
+                          ConditionExpression='attribute_not_exists(memberCount) OR memberCount <= :one',
+                          ExpressionAttributeValues={':d': {'S': now}, ':one': {'N': '1'}})
+        else:
+            update.update(UpdateExpression='ADD memberCount :neg, seatCount :neg',
+                          ConditionExpression='attribute_exists(orgID)',
+                          ExpressionAttributeValues={':neg': {'N': '-1'}})
+        writes.append({'Update': update})
+    try:
+        _client.transact_write_items(TransactItems=writes)
+    except _client.exceptions.TransactionCanceledException:
+        return response(409, {'error': 'Your stores changed just now. Check the list and try again.'})
+    return response(200, {'message': 'Account deleted'})

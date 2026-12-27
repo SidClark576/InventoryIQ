@@ -40,6 +40,7 @@ type StockToolbarProps = {
   onTrash: () => void;
   /** Viewers get search, scan, export and print only. */
   canEdit: boolean;
+  offline: boolean;
 };
 
 export function StockToolbar({
@@ -57,10 +58,11 @@ export function StockToolbar({
   onPrint,
   onTrash,
   canEdit,
+  offline,
 }: StockToolbarProps) {
   return (
     // One sticky row: below the phone top bar (3.5rem) under md, at the page top from md.
-    <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 -my-2 flex items-center gap-2 bg-background px-4 py-2 md:top-0 md:mx-0 md:px-0">
+    <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 -my-2 flex items-center gap-2 max-md:@max-[17rem]:static max-md:@max-[17rem]:flex-wrap bg-background px-4 py-2 md:top-0 md:mx-0 md:px-0">
       <SearchField query={query} onQuery={onQuery} />
       <div className="flex items-center gap-2 md:ml-auto">
         <ToggleGroup
@@ -104,6 +106,7 @@ export function StockToolbar({
             aria-pressed={counting}
             className="hidden md:inline-flex"
             onClick={onCount}
+            disabled={offline && !counting}
           >
             <ListChecksIcon />
             {counting ? "Counting…" : "Count stock"}
@@ -119,14 +122,14 @@ export function StockToolbar({
             More
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <PhoneMenuItems canEdit={canEdit} counting={counting} onCount={onCount} grouping={grouping} onGrouping={onGrouping} />
+            <PhoneMenuItems canEdit={canEdit} offline={offline} counting={counting} onCount={onCount} grouping={grouping} onGrouping={onGrouping} />
             {canEdit ? (
               <>
-                <DropdownMenuItem id="btn-manage-categories" onClick={onCategories}>
+                <DropdownMenuItem id="btn-manage-categories" onClick={onCategories} disabled={offline}>
                   <TagIcon />
                   Manage categories
                 </DropdownMenuItem>
-                <DropdownMenuItem id="btn-bulk-import" onClick={onImport} disabled={!importAvailable}>
+                <DropdownMenuItem id="btn-bulk-import" onClick={onImport} disabled={!importAvailable || offline}>
                   <UploadSimpleIcon />
                   {importAvailable ? "Import CSV" : "Import CSV (not available)"}
                 </DropdownMenuItem>
@@ -143,7 +146,7 @@ export function StockToolbar({
             {canEdit ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem id="btn-show-deleted" onClick={onTrash}>
+                <DropdownMenuItem id="btn-show-deleted" onClick={onTrash} disabled={offline}>
                   <ArrowCounterClockwiseIcon />
                   Show deleted
                 </DropdownMenuItem>
@@ -159,7 +162,7 @@ export function StockToolbar({
 function SearchField({ query, onQuery }: { query: string; onQuery: (value: string) => void }) {
   const [search, setSearch] = useDebouncedInput(query, onQuery);
   return (
-    <div className="relative min-w-0 flex-1 md:max-w-sm">
+    <div className="relative min-w-0 flex-[1_1_8rem] md:max-w-sm">
       <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         id="inv-search"
@@ -190,15 +193,15 @@ function SearchField({ query, onQuery }: { query: string; onQuery: (value: strin
   );
 }
 
-type PhoneMenuItemsProps = Pick<StockToolbarProps, "canEdit" | "counting" | "onCount" | "grouping" | "onGrouping">;
+type PhoneMenuItemsProps = Pick<StockToolbarProps, "canEdit" | "offline" | "counting" | "onCount" | "grouping" | "onGrouping">;
 
 /** Under md the toolbar is one row: Count stock and Group by live in More. */
-function PhoneMenuItems({ canEdit, counting, onCount, grouping, onGrouping }: PhoneMenuItemsProps) {
+function PhoneMenuItems({ canEdit, offline, counting, onCount, grouping, onGrouping }: PhoneMenuItemsProps) {
   const other: Grouping = grouping === "category" ? "status" : "category";
   return (
     <>
       {canEdit ? (
-        <DropdownMenuItem className="md:hidden" onClick={onCount}>
+        <DropdownMenuItem className="md:hidden" onClick={onCount} disabled={offline && !counting}>
           <ListChecksIcon />
           {counting ? "Stop counting" : "Count stock"}
         </DropdownMenuItem>

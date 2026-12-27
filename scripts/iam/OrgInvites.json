@@ -32,6 +32,7 @@
       "Sid": "Organizations",
       "Effect": "Allow",
       "Action": [
+        "dynamodb:GetItem",
         "dynamodb:UpdateItem"
       ],
       "Resource": [
@@ -47,6 +48,16 @@
       ],
       "Resource": [
         "arn:aws:dynamodb:${Region}:${AccountId}:table/OrgMembers"
+      ]
+    },
+    {
+      "Sid": "Users",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:ConditionCheckItem"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:${Region}:${AccountId}:table/Users"
       ]
     },
     {

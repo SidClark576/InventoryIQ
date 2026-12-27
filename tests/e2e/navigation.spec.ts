@@ -38,7 +38,7 @@ test.describe('Navigation', () => {
 
   test('nav links reach Today, Stock and Activity', async ({ authenticatedPage: page }) => {
     const nav = page.getByRole('navigation', { name: 'Main' }).first()
-    await nav.getByRole('link', { name: 'Stock' }).click()
+    await nav.getByRole('link', { name: 'Stock', exact: true }).click()
     await expect(page).toHaveURL(/\/stock(?:\?|$)/)
     await nav.getByRole('link', { name: 'Activity' }).click()
     await expect(page).toHaveURL(/\/activity(?:\?|$)/)
@@ -47,13 +47,34 @@ test.describe('Navigation', () => {
   })
 
   test('Team appears in the nav only when organizations load', async ({ authenticatedPage: page }) => {
-    const orgsResponse = page.waitForResponse(/\/proxy\/orgs/)
-    await page.goto('/today')
-    const res = await orgsResponse
+    // Listen only once the new page is in: the old page's response loses its body when it unloads.
+    await page.goto('/today', { waitUntil: 'commit' })
+    const res = await page.waitForResponse(/\/proxy\/orgs/)
     const orgs = res.ok() ? (((await res.json()) as { orgs?: unknown[] }).orgs?.length ?? 0) : 0
     const team = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Team' })
     if (orgs > 0) await expect(team).toBeVisible({ timeout: 15000 })
     else await expect(team).toHaveCount(0)
+  })
+
+  test('on the website no signal hides Team, shows no offline banner and keeps Add item on', async ({ authenticatedPage: page }) => {
+    await page.goto('/team')
+    const team = page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Team' })
+    await expect(team).toBeVisible({ timeout: 15000 })
+    await page.route('**/proxy/orgs', (route) => route.abort('internetdisconnected'))
+    await page.route('**/proxy/items', (route) => route.abort('internetdisconnected'))
+    await page.route('**/proxy/orgs/*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} })
+        : route.continue())
+    await page.getByLabel('Store name').fill('Renamed store')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(team).toHaveCount(0)
+
+    await page.goto('/stock')
+    await expect(page.getByText("Can't reach Panindo")).toBeVisible({ timeout: 15000 })
+    await expect(team).toHaveCount(0)
+    await expect(page.locator('[role=status]', { hasText: 'Offline.' })).toHaveCount(0)
+    await expect(page.locator('#btn-add-new')).toBeEnabled()
   })
 
   test('phone tab bar shows Today, Stock, Scan, Activity, More', async ({ authenticatedPage: page }) => {

@@ -60,7 +60,6 @@ Authentication.mjs (Node) · Python CRUD/org Lambdas · SQS/SNS alerts
 - Stop: Ctrl-C stops all four and removes the container. Reseed = restart (Floci keeps nothing).
 - Test login: `.local/test-login.json` (gitignored; owner, staff (editor), shared generated password). Never commit it or copy the password anywhere.
 - Emails are never sent: the runner prints each SES message Floci captured (read from Floci's `GET /_aws/ses`). Barcode lookups never reach the internet: seeded barcodes answer from `BarcodeCache`, any other code is "not found".
-- Gap: `ImportJobs` (used by `BulkImport*.py`) exists only locally; it has no live table yet.
 - Rollout rehearsal: `bash scripts/local/rehearse_rollout.sh` mirrors the live Lambdas and `InventoryIQ-API` routes into its own Floci (`panindo-floci-rollout` on :4567, runner on :3101 with `LOCAL_API_GATEWAY=1`, which serves only routes deployed to Floci's `prod` stage), runs every `scripts/rollout_orgs.py` step with `--apply` and, after each, replays main's `ensureOrgContext` (GET /orgs, switch, `X-IQ-Org`), lists and edits items; exits non-zero on 0 items or a failed edit. `--copy-from-live <email>` copies that live store first (read-only scan with your `AWS_PROFILE`; user-run only). `rollout_orgs.py` is dry run by default; a live `--apply` needs `ROLLOUT_LIVE=1`.
 - Table layouts in `scripts/local/tables.json` are a copy of the live ones; update it when a live table changes. `npm run dev` and builds still use the live API.
 
@@ -88,12 +87,13 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 
 **Shell.** Desktop: sidebar with brand, org switcher, nav (Today, Stock, Activity, Team) and the account menu at the bottom. Mobile (<768px): top bar (brand + account menu, which also holds the org picker) and a bottom tab bar. Team shows only when `GET /orgs` returned orgs (`useOrgShell().orgsAvailable`); 403/404 from org routes means legacy mode (no `X-IQ-Org`).
 
-**Data.** `src/app/inventory-store.tsx` (`InventoryProvider`, `useInventory`) holds one cache of `GET /items`, plus `GET /transactions` loaded on demand, for every signed-in screen; it reloads on org switch. `src/app/use-stock-actions.ts` is the only write path for items: PUT with `If-Match`, replace the cached row with `response.item`, 412 → toast and reload, toasts with Undo. Item sheets (detail and add) are URL state: `?item=<id>` and `?new=1` on the current route (`src/app/use-sheet-params.ts`), rendered by `src/components/item-sheet/ItemSheetHost.tsx`.
+**Data.** `src/app/inventory-store.tsx` (`InventoryProvider`, `useInventory`) holds one cache of `GET /items`, plus `GET /transactions` loaded on demand, for every signed-in screen; it reloads on org switch. `src/app/use-stock-actions.ts` is the only write path for items: PUT with `If-Match`, replace the cached row with `response.item`, 412 → toast and reload, toasts with Undo. In the Android app stock in/out goes another way, see **Offline**. Item sheets (detail and add) are URL state: `?item=<id>` and `?new=1` on the current route (`src/app/use-sheet-params.ts`), rendered by `src/components/item-sheet/ItemSheetHost.tsx`.
 
-- `src/screens/today/` — greeting + status line, KPI strip (`#stat-total` / `#stat-low` / `#stat-out` / `#stat-value`), Restock next (out + low, most urgent first, Receive dialog and Adjust), recent activity (latest 8 transactions). Never calls `GET /insights`.
+- `src/screens/today/` — greeting + status line, KPI strip (`#stat-total` / `#stat-low` / `#stat-out` / `#stat-value`), Restock next (out + low, most urgent first, Receive dialog and Adjust), recent activity (latest 8 transactions). A store that is still setting up gets three start steps instead of "All stocked" (`StartSteps.tsx`, rules in `lib/start-steps.ts`, worked out from the loaded items and activity, never saved). Never calls `GET /insights`.
 - `src/screens/stock/` — `StockScreen` orchestrates `HealthBar` (legend = status filter), `StockToolbar` (search, group by Status/Category, Scan, Count stock, More: categories, import, export, print, deleted), `StockTable` (collapsible groups, selection), `FloatingBar` (bulk actions / count progress), `CountReviewDialog`, `TrashView`, `ImportDialog`, `CategoriesDialog`, `PrintReport`. Filters, grouping, search and the trash view live in the URL (`?status=`, `?group=`, `?q=`, `?view=trash`).
 - `src/screens/activity/` — day-grouped feed with filters (All, Stock in, Stock out, Waste and damage, Edits) and search; `?type=` and `?q=` in the URL.
-- `src/screens/team/` — seats (members + pending invites against `ORG_SEAT_CAP` default 5), members, invite form (admin/owner only).
+- `src/screens/plan/` — the store's plan and, for the owner in the Android app, Google Play subscriptions (`src/native-store.ts`, `src/lib/plans.ts`). Hidden while GET /orgs sends no `plan`. `src/native-ads.ts` + `today/TodayAd.tsx`: one labelled Google ad on Today for Free stores, Android only; never on Stock, Scan or counts.
+- `src/screens/team/` — seats (members + pending invites against the plan's seats), members, invite form (admin/owner only).
 - `src/screens/InsightsScreen.tsx` — computed in the browser (`lib/insights.ts`) from the item cache and `GET /transactions?since=<30 days ago>`; the app never calls `GET /insights` (it sends SNS on every call).
 - `src/screens/LoginScreen.tsx`, `ForgotPasswordScreen.tsx`, `ResetPasswordScreen.tsx`, `AcceptScreen.tsx` — auth. Inputs stay `#login-email` and `#login-password`.
 - `src/lib/` — pure helpers with node unit tests in `tests/unit/ts/`: `dashboardStats.ts` (levels, counts, restock queue), `activity.ts` (transaction filters, day groups), `reasons.ts` (adjust reasons → notes), `csv.ts`, `format.ts`.
@@ -103,30 +103,33 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 - `src/components/` — `page-header.tsx`, `text-link.ts` (the one inline-link style), `account-menu.tsx`, `status-badge.tsx`, `charts/` (`level-gauge.tsx`, `radial-gauge.tsx`, `stock-bar.tsx`), `barcode-scan-dialog.tsx` (Quagga from jsDelivr, pinned), `confirm-dialog.tsx` (use it instead of `confirm()`), `activity-row.tsx`.
 - `src/index.css` — shadcn preset `b1e6VsioIy` theme plus the inventory print sheet.
 
-**Backend limits the UI respects.** Stock change reasons are free text in `notes` ("Used 3", "Waste: 2", "Damaged: 1", "Received 12", "Count fix"); the server derives `stock_in`/`stock_out`/`update`. `GET /transactions` returns at most 200 rows, newest first, no filters, so per-item history is a client-side filter ("recent history"). `price` can arrive as a string; use `priceOf()`. CORS allows GET/POST/PUT/DELETE only (no PATCH) and headers `Content-Type`, `x-api-key`, `X-Session-Token`, `If-Match`, `Idempotency-Key`, `X-IQ-Org`. Import CSV is disabled after its routes answer 403/404. Not built because the backend has no support: suppliers, purchase orders, on-order quantities, snooze, storage locations, usage forecasts, member role changes.
+**Offline (Android app only).** `src/app/offline.ts` exports `outbox` (null on the web) and `src/lib/outbox.ts` holds its rules. Every stock tap in the app is saved on the phone first (`SecureStorage` key `outbox`), then sent as `{delta}` with its own `Idempotency-Key`, oldest first, on any connection. A change stays until the server answers: saved ones go, refused ones (403/404/410, or older than 7 days unless its Undo is waiting too) wait under "Needs attention" (`components/sync-banner.tsx`). The store's `items` are the server's rows plus the waiting changes; the server's rows alone are kept in `stock.json` for opening offline. Adding, editing, deleting, importing and counting need a connection. The web still sends the final number with `If-Match`.
+
+**Backend limits the UI respects.** Stock change reasons are free text in `notes` ("Sold 3", older rows "Used 3", "Waste: 2", "Damaged: 1", "Received 12", "Count fix"); the server derives `stock_in`/`stock_out`/`update`. `GET /transactions` returns at most 200 rows, newest first, no filters, so per-item history is a client-side filter ("recent history"). `price` can arrive as a string; use `priceOf()`. CORS allows GET/POST/PUT/DELETE only (no PATCH) and headers `Content-Type`, `x-api-key`, `X-Session-Token`, `If-Match`, `Idempotency-Key`, `X-IQ-Org`. Import CSV is disabled after its routes answer 403/404. Not built because the backend has no support: suppliers, purchase orders, on-order quantities, snooze, storage locations, usage forecasts, member role changes.
 
 `npm run dev` serves Vite on port 8000 (the live API's CORS origin). `npm run build` typechecks and writes `frontend/dist`. Cloudflare Pages runs that build and publishes `frontend/dist`.
 
 ### Backend (`lambda/`)
 
-- `Proxy.py` — edge auth: JWT verify, org membership check, header injection/stripping.
+- `Proxy.py` — edge auth: JWT verify, org membership check (or, with no org selected, that the `Users` row still exists), header injection/stripping.
 - `Authorizer.mjs` — API Gateway TOKEN authorizer; validates X-Session-Token JWT, no DB lookup.
 - `Authentication.mjs` — register/login/logout, JWT signing, SES password reset, AuthAttempts rate limiting (15-min lockout), SNS subscription, Sentry (`Sentry.wrapHandler`). Lowercases all emails.
-- `_org.py` — shared org/RBAC helpers: `get_membership`, `has_role`, `ROLE_RANK`, `list_user_orgs`, seat cap (`ORG_SEAT_CAP`, default 5). Imported by Proxy + org Lambdas.
-- `Orgs.py` — org CRUD: list/switch/update (`PUT /orgs/{id}`: name + store fields, owner only)/delete/transfer-owner.
+- `_org.py` — shared org/RBAC helpers: `get_membership`, `has_role`, `ROLE_RANK`, `list_user_orgs`, and plans: `PLANS` (item and seat limits), `plan_of`, `over_item_limit` (402). All limits are off until `PLANS_ON=1` is set on every function that enforces them (docs/plans-go-live.md). Imported by Proxy + org Lambdas.
+- `Billing.mjs` — Google Play subscriptions: `POST /orgs/{id}/subscription` (owner only) checks the purchase token with Google and saves `plan`, `planExpiresAt`, `planRenews`, `planToken` on the Organizations row; `{"job":"refresh"}` (daily schedule) re-checks every subscribed store. Never trust the phone: a purchase must carry `sha256(orgID)` as Google's obfuscated account id. Needs `PLAY_KEY_PARAM` (SSM name of the service-account JSON). Node, because Python's standard library cannot sign RS256.
+- `Orgs.py` — org CRUD: list/switch/update (`PUT /orgs/{id}`: name + store fields, owner only)/delete/transfer-owner. `POST /account/delete` (password required, shares the login lockout) calls `close_account`: one transaction removes the `Users` row and memberships and stamps `deletedAt` on stores the user owned alone. An owner with other members gets 409 until they transfer.
 - `OrgMembers.py` — member list, role change, removal.
 - `OrgInvites.py` — invite create/revoke/accept. Tokens emailed raw, stored **only as SHA-256 hash** (`inviteTokenHash` PK) — never store or log a raw invite token.
 - `_logging.py` — shared `log_json`, `capture_error` (→ Sentry), `response` (CORS envelope), `hash_user`, `plain` (Decimal → JSON int/float), `json_body` (400 `INVALID_JSON`), `number_field` (400 `INVALID_FIELD` + `field`). All Python Lambdas use these; don't hand-roll response dicts.
 - `AddItem.py` — create item (UUID, `version: 1`), atomic transaction log.
 - `GetAllItems.py` — paginated query (`orgID-index`, fallback `userID-index`), filters soft-deleted.
-- `UpdateItem.py` — optimistic-lock update (`If-Match` → 412 on mismatch, new version in `ETag`).
+- `UpdateItem.py` — optimistic-lock update (`If-Match` → 412 on mismatch, new version in `ETag`). A body with `delta` (+N/−N) adds to the current stock instead: no `If-Match`, `Idempotency-Key` required, and the activity row's id comes from that key, so a repeat adds nothing. Stock stops at 0; `applied` says what was really added or removed.
 - `DeleteItem.py` / `RestoreItem.py` / `PurgeDeletedItems.py` — 30-day soft-delete lifecycle.
 - `GetCategories.py` / `DeleteCategory.py` — category ops; `"Uncategorized"` always exists and absorbs orphans.
 - `GetTransactions.py` — chronological audit log: queries `orgID-createdAt-index` newest first (never a scan; falls back to `orgID-index` until that GSI is live). No params = array of the newest 200; `since` = all rows on/after it; `limit` (1-200) / `cursor` = `{items, nextCursor}`.
 - `LowItemInsight.py` — reorder insights; SNS alerts + SQS events, 24h cooldown per user.
-- `BulkImport.py` / `BulkImportAsync.py` — CSV ingest via S3 presigned URLs.
+- `BulkImport.py` — `POST /items/import {rows}`, at most 100 rows. The app (`frontend/src/lib/import-rows.ts`) sends a file in batches, each with an `Idempotency-Key`; item ids come from that key, so a repeated batch adds nothing.
 - `BarcodeLookup.py` — barcode item lookup.
-- `CascadeDeleteUser.py` — DynamoDB Streams trigger on `Users` REMOVE; cascades deletion across all user-owned tables.
+- `CascadeDeleteUser.py` — DynamoDB Streams trigger on `Users` REMOVE. Erases the stores `close_account` marked, plus the user's invites, sessions and resets. Items and transactions in other people's stores stay, with `userID` removed (never a placeholder: `userID-index` serves rows by name). Raises on any failed step so the stream retries, then DLQ; `DELETING#<email>` rows left in `AuthAttempts` name the unfinished accounts.
 - `DailyAlert.py` — scheduled daily SNS stock summary: scans `Organizations`, one `orgID-index` query per live org, one combined email; health score = `round(100·(1 − (out + 0.4·low)/total))` like the Insights page.
 
 ### Scripts (`scripts/`)
@@ -172,7 +175,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 ### B. Backend
 
 1. **Identity & tenancy:** trust only proxy-injected headers — `x-iq-user` (actor email), `x-iq-org` (data boundary), `x-iq-role`. Never read identity, org, or role from request bodies, query params, or the JWT payload client-side. Role is looked up live per request (`_org.get_membership`) so removal is instant — never cache membership in a token.
-2. **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`; check with `has_role(have, need)` (rank comparison). Exactly one owner per org. Seat cap via `ORG_SEAT_CAP` (default 5). Enforce on every mutation, not just in UI.
+2. **RBAC:** `ROLE_RANK = viewer 1 < editor 2 < admin 3 < owner 4`; check with `has_role(have, need)` (rank comparison). Exactly one owner per org. Seat cap from the store's plan (`_org.PLANS`). Enforce on every mutation, not just in UI.
 3. **Email normalization:** lowercase every email before any DynamoDB read/write (`.toLowerCase()` / `.lower()`).
 4. **Decimal casting:** DynamoDB numerics come back as `Decimal` — convert to `int`/`float` before `json.dumps()`.
 5. **Atomic writes:** every mutation writes the item change + `InventoryTransactions` log in one `TransactWriteItems`.
@@ -181,7 +184,7 @@ The runtime is a Vite + React SPA. `frontend/index.html` is the shell (`#root` p
 8. **Idempotency:** writes honor `Idempotency-Key` — replay cached response within 24h, skip business logic.
 9. **Reserved words:** `name` is DynamoDB-reserved — alias as `#nm` in expressions.
 10. **Header reads are case-insensitive:** API Gateway lowercases headers, direct invokes may not. Use `_org.header()` or check both cases.
-11. **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser` via Streams across all user-owned tables — never delete user records casually.
+11. **Cascade deletes:** removing a `Users` record fires `CascadeDeleteUser` via Streams. Never delete the row by hand, also not for an emailed request: it leaves the memberships and store behind. Use `Orgs.close_account(email)`.
 12. **Invite tokens:** generate with `secrets.token_urlsafe(32)`, store/lookup only the SHA-256 hash. Raw token appears once, in the invite email.
 
 ### C. Frontend

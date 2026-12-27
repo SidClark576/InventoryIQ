@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowClockwiseIcon, MagnifyingGlassIcon, PulseIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useInventory } from "@/app/inventory-store";
 import { SHEET_LINK_STATE, useSheetParams } from "@/app/use-sheet-params";
 import { ActivityRow } from "@/components/activity-row";
+import { EmptyState } from "@/components/empty-state";
 import { ItemSheetHost } from "@/components/item-sheet/ItemSheetHost";
 import { PageHeader } from "@/components/page-header";
 import { TEXT_LINK_CLASS } from "@/components/text-link";
@@ -51,6 +52,18 @@ export function ActivityScreen() {
     );
   }
 
+  function clearFilters() {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("type");
+        next.delete("q");
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   const [search, setSearch] = useDebouncedInput(query, (value) => setParam("q", value, ""));
 
   const known = useMemo(() => new Set(items.map((item) => item.itemID)), [items]);
@@ -65,7 +78,7 @@ export function ActivityScreen() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <PageHeader
         title="Activity"
-        description="Recent stock changes across your organization, newest first."
+        description="Recent stock changes in your store, newest first."
         actions={
           <Button
             type="button"
@@ -138,13 +151,7 @@ export function ActivityScreen() {
           ))}
         </div>
       ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-3xl border border-dashed border-border px-6 py-14 text-center">
-          <PulseIcon className="size-8 text-muted-foreground" />
-          <p className="font-medium">{transactions.length ? "Nothing matches those filters" : "No stock changes yet"}</p>
-          <p className="text-sm text-muted-foreground">
-            {transactions.length ? "Try another filter or clear the search." : "Changes show up here as your team adjusts stock."}
-          </p>
-        </div>
+        <NoActivity filtered={transactions.length > 0} onClear={clearFilters} />
       ) : (
         <div id="tx-body" className="flex flex-col gap-5">
           {groups.map((group) => (
@@ -180,5 +187,24 @@ export function ActivityScreen() {
 
       <ItemSheetHost />
     </div>
+  );
+}
+
+function NoActivity({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
+  return (
+    <EmptyState
+      text={filtered ? "Nothing matches those filters." : "No stock changes yet."}
+      className="rounded-3xl border border-dashed border-border"
+    >
+      {filtered ? (
+        <Button type="button" variant="outline" onClick={onClear}>
+          Clear filters
+        </Button>
+      ) : (
+        <Button size="lg" render={<Link to="/stock" />} nativeButton={false}>
+          Open Stock
+        </Button>
+      )}
+    </EmptyState>
   );
 }

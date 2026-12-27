@@ -8,18 +8,25 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 import {
+  ApiError,
   ensureOrgContext,
   getAllItems,
   getCategories,
   getTransactions,
+  requestTimeout,
+  SESSION_EXPIRED_EVENT,
   type InventoryItem,
 } from "@/api";
+import { forgetSavedStock, listenToOutbox, outbox, readSavedStock, writeSavedStock } from "@/app/offline";
 import { parseTransactions, type Transaction } from "@/lib/activity";
 import { quantityOf } from "@/lib/dashboardStats";
+import { withChanges, type StockChange } from "@/lib/outbox";
 import { createQuantityQueue, type QuantityQueue } from "@/lib/quantity-queue";
 import { getCurrentOrg } from "@/session";
-import { errorText } from "@/lib/errors";
+import { takeItems } from "@/app/login-preload";
+import { errorText, isNetworkError } from "@/lib/errors";
 
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -33,6 +40,7 @@ export type InventoryStore = {
   transactions: Transaction[];
   txStatus: LoadStatus;
   txError: string | null;
+  txReady: boolean;
   /** Loads GET /transactions once; `force` refetches. */
   loadTransactions: (force?: boolean) => Promise<void>;
   /** Refetches transactions only if a screen already asked for them. */
@@ -46,6 +54,10 @@ export type InventoryStore = {
   stageQuantity: (itemID: string, delta: number) => void;
   /** Last row the server confirmed (the cache shows it plus unsent taps); read at call time, safe in toasts. */
   serverItem: (itemID: string) => InventoryItem | undefined;
+  offline: boolean;
+  shownQuantity: (itemID: string) => number;
+  stockAt: number | null;
+  waiting: readonly StockChange[];
 };
 
 const InventoryContext = createContext<InventoryStore | null>(null);
@@ -67,18 +79,38 @@ function mergeCategories(server: readonly string[], items: readonly InventoryIte
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
+const CATCH_UP_MS = 30_000;
+
+function changesByItem(waiting: readonly StockChange[]): Map<string, StockChange[]> {
+  const byItem = new Map<string, StockChange[]>();
+  for (const change of waiting) {
+    if (change.problem || change.orgID !== getCurrentOrg()) continue;
+    byItem.set(change.itemID, [...(byItem.get(change.itemID) ?? []), change]);
+  }
+  return byItem;
+}
+
 /**
  * One cache of GET /items (and, on demand, GET /transactions) for the signed-in shell,
  * so Today, Stock and Activity share rows and the Today badge. Reloads on org switch.
  * Never calls GET /insights: that endpoint sends SNS/SQS messages on every request.
  */
-export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; children: ReactNode }) {
+export function InventoryProvider({
+  orgEpoch,
+  onReconnect,
+  children,
+}: {
+  orgEpoch: number;
+  onReconnect: () => void;
+  children: ReactNode;
+}) {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [itemsStatus, setItemsStatus] = useState<LoadStatus>("idle");
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [txStatus, setTxStatus] = useState<LoadStatus>("idle");
   const [txError, setTxError] = useState<string | null>(null);
+  const [txReady, setTxReady] = useState(false);
   const [serverCategories, setServerCategories] = useState<string[]>([]);
   const itemsRef = useRef<InventoryItem[]>([]);
   const itemsGen = useRef(0);
@@ -103,8 +135,18 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
     return queue;
   });
 
+  const [offline, setOffline] = useState(false);
+  const [stockAt, setStockAt] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<readonly StockChange[]>(() => outbox?.list() ?? []);
+  const offlineRef = useRef(offline);
+  const loading = useRef(false);
+  const loadedOrg = useRef<string | null>(null);
+  const onReconnectRef = useRef(onReconnect);
+
   itemsRef.current = items;
   pendingRef.current = pendingIDs;
+  offlineRef.current = offline;
+  onReconnectRef.current = onReconnect;
 
   const reloadItems = useCallback(async () => {
     const gen = ++itemsGen.current;
@@ -118,20 +160,62 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
       // Org tables may not be deployed; requests then run without X-IQ-Org.
     }
     const orgID = getCurrentOrg();
+    const current = () => gen === itemsGen.current && getCurrentOrg() === orgID;
+    let hasRows = itemsRef.current.length > 0;
+    loading.current = true;
     try {
-      const rows = await getAllItems();
-      if (gen !== itemsGen.current || getCurrentOrg() !== orgID) return;
+      if (outbox) {
+        if (!hasRows) {
+          const saved = await readSavedStock(orgID);
+          if (!current()) return;
+          if (saved) {
+            setItems((prev) => (prev.length ? prev : saved.items));
+            loadedOrg.current = orgID;
+            setStockAt(saved.at);
+            setItemsStatus("ready");
+            hasRows = saved.items.length > 0;
+          }
+        }
+        await outbox.drain();
+        if (!current()) return;
+      }
+      const rows = await (takeItems() ?? getAllItems(outbox ? requestTimeout() : undefined));
+      if (!current()) return;
       // Rows tapped after this GET started, or still saving, keep the cached copy; the next reload takes the server's.
       const keep = (id: string) => quantityQueue.isPending(id) || quantityQueue.tappedSince(id, mark);
       setItems((prev) => {
         const kept = new Map(prev.filter((row) => row.itemID && keep(row.itemID)).map((row) => [row.itemID, row]));
+        if (outbox) {
+          const newer = new Map(prev.map((row) => [row.itemID, row]));
+          return rows.map((row) => {
+            const cached = newer.get(row.itemID);
+            return cached && Number(cached.version) > Number(row.version) ? cached : row;
+          });
+        }
         return kept.size ? rows.map((row) => kept.get(row.itemID) ?? row) : rows;
       });
       setItemsStatus("ready");
+      loadedOrg.current = orgID;
+      setStockAt(Date.now());
+      if (offlineRef.current) {
+        setOffline(false);
+        onReconnectRef.current();
+      }
     } catch (err: unknown) {
       if (gen !== itemsGen.current) return;
+      if (outbox && isNetworkError(err)) {
+        setOffline(true);
+        if (hasRows) return;
+      }
+      if (outbox && err instanceof ApiError && err.status === 403) {
+        loadedOrg.current = null;
+        setItems([]);
+        forgetSavedStock();
+      }
       setItemsError(errorText(err, "Failed to load items"));
       setItemsStatus("error");
+    } finally {
+      if (gen === itemsGen.current) loading.current = false;
     }
   }, [quantityQueue]);
 
@@ -145,6 +229,7 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
       const rows = parseTransactions(await getTransactions());
       if (gen !== txGen.current) return;
       setTransactions(rows);
+      setTxReady(true);
       setTxStatus("ready");
     } catch (err: unknown) {
       if (gen !== txGen.current) return;
@@ -178,7 +263,10 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
       itemsRef.current = [];
       setItems([]);
       setTransactions([]);
+      setTxReady(false);
       setServerCategories([]);
+      loadedOrg.current = null;
+      setStockAt(null);
       setTxStatus("idle");
       // txGen keeps counting so a late response for the old org can never match a new generation.
       if (txRequested.current) void loadTransactions(true);
@@ -237,11 +325,85 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
     setItems((prev) => prev.filter((item) => !item.itemID || !drop.has(item.itemID)));
   }, []);
 
+  useEffect(() => {
+    if (!outbox) return;
+    const queue = outbox;
+    return listenToOutbox({
+      changed: () => setWaiting(queue.list()),
+      unreachable: () => setOffline(true),
+      saved: (change, item, applied) => {
+        if (change.orgID === getCurrentOrg()) {
+          if (item && !item.deletedAt) upsertItem(item);
+          else removeItems([change.itemID]);
+          invalidateTransactions();
+        }
+        if (applied !== change.delta) {
+          toast.warning(`${change.name} is at 0`, {
+            description: `You removed ${-change.delta}, but the latest stock had ${-applied}.`,
+            duration: 10_000,
+          });
+        }
+      },
+      refused: (change, status, problem) => {
+        if (status === 404 || status === 410) removeItems([change.itemID]);
+        toast.error(`${change.name}: change not saved`, { id: change.key, description: problem, action: undefined });
+      },
+    });
+  }, [upsertItem, removeItems, invalidateTransactions]);
+
+  useEffect(() => {
+    if (!outbox) return;
+    const queue = outbox;
+    const catchUp = () => {
+      if (document.visibilityState === "visible" && !loading.current) void reloadItems();
+    };
+    const onVisibility = () => (document.visibilityState === "hidden" ? void queue.flush() : catchUp());
+    const goOffline = () => setOffline(true);
+    const timer = setInterval(() => {
+      if (offlineRef.current || queue.list().some((change) => !change.problem)) catchUp();
+    }, CATCH_UP_MS);
+    window.addEventListener("online", catchUp);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener(SESSION_EXPIRED_EVENT, forgetSavedStock);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", catchUp);
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, forgetSavedStock);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [reloadItems]);
+
+  useEffect(() => {
+    const orgID = loadedOrg.current;
+    if (!outbox || orgID === null || stockAt === null) return;
+    writeSavedStock(orgID, stockAt, items);
+  }, [items, stockAt]);
+
+  const unsent = useMemo(() => changesByItem(waiting), [waiting, orgEpoch]);
+  const shownItems = useMemo(
+    () =>
+      unsent.size
+        ? items.map((item) => {
+            const changes = unsent.get(item.itemID ?? "");
+            return changes ? { ...item, quantity: withChanges(quantityOf(item), changes) } : item;
+          })
+        : items,
+    [items, unsent],
+  );
+  const shownPending = useMemo(() => (outbox ? new Set(unsent.keys()) : pendingIDs), [unsent, pendingIDs]);
+
+  const shownQuantity = useCallback((itemID: string) => {
+    const row = itemsRef.current.find((item) => item.itemID === itemID);
+    return withChanges(row ? quantityOf(row) : 0, changesByItem(outbox?.list() ?? []).get(itemID) ?? []);
+  }, []);
+
   const categories = useMemo(() => mergeCategories(serverCategories, items), [serverCategories, items]);
 
   const value = useMemo<InventoryStore>(
     () => ({
-      items,
+      items: shownItems,
       itemsStatus,
       itemsError,
       reloadItems,
@@ -250,17 +412,22 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
       transactions,
       txStatus,
       txError,
+      txReady,
       loadTransactions,
       invalidateTransactions,
       categories,
       loadCategories,
-      pendingIDs,
+      pendingIDs: shownPending,
       quantityQueue,
       stageQuantity,
       serverItem,
+      offline,
+      stockAt,
+      waiting,
+      shownQuantity,
     }),
     [
-      items,
+      shownItems,
       itemsStatus,
       itemsError,
       reloadItems,
@@ -269,14 +436,19 @@ export function InventoryProvider({ orgEpoch, children }: { orgEpoch: number; ch
       transactions,
       txStatus,
       txError,
+      txReady,
       loadTransactions,
       invalidateTransactions,
       categories,
       loadCategories,
-      pendingIDs,
+      shownPending,
       quantityQueue,
       stageQuantity,
       serverItem,
+      offline,
+      stockAt,
+      waiting,
+      shownQuantity,
     ],
   );
 
