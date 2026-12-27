@@ -162,9 +162,9 @@ export function AppLayout() {
         // Undo toasts would act on the old org's items.
         toast.dismiss();
         await refreshOrgs();
-        toast.success(`Switched to ${chosen?.name || "organization"}`);
+        toast.success(`Switched to ${chosen?.name || "store"}`);
       } catch (err: unknown) {
-        toast.error(errorText(err, "Failed to switch organization"));
+        toast.error(errorText(err, "Failed to switch store"));
       } finally {
         setSwitching(false);
       }
@@ -348,7 +348,7 @@ function OrgSwitcher({
   return (
     <div className="px-3 pb-4" id="org-switcher">
       <Label htmlFor="org-select" className="mb-1.5 px-2 text-xs text-muted-foreground">
-        Organization
+        Store
       </Label>
       {orgs.length > 0 ? (
         <Select
@@ -481,11 +481,11 @@ function TabBar({
   ] as const;
   const tabClass = (active: boolean) =>
     cn(
-      "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:bg-muted",
+      "relative flex h-16 w-full flex-col items-center justify-center gap-1 text-xs font-medium outline-none focus-visible:bg-muted",
       active ? "text-foreground" : "text-muted-foreground",
     );
   const iconWrap = (active: boolean) =>
-    cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", active && "bg-primary/12");
+    cn("flex h-7 w-full max-w-12 items-center justify-center rounded-full transition-colors", active && "bg-primary/12");
 
   return (
     <>
@@ -493,7 +493,7 @@ function TabBar({
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 [view-transition-name:app-tabbar] border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-[repeat(5,minmax(max-content,1fr))]">
           {tabs.map((item) => (
             <li key={item.to}>
               <NavLink
@@ -508,7 +508,7 @@ function TabBar({
                     </span>
                     {item.label}
                     {item.to === "/today" && restock > 0 ? (
-                      <span className="absolute top-1.5 left-1/2 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-background tabular-nums">
+                      <span className="absolute top-1.5 right-[max(0px,50%-1.625rem)] min-w-4 rounded-full bg-warning px-1 text-center text-xs leading-4 font-semibold text-background tabular-nums">
                         {restock}
                         <span className="sr-only"> to restock</span>
                       </span>

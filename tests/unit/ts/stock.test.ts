@@ -6,7 +6,7 @@ import {
   restockQueue,
   thresholdOf,
 } from "../../../frontend/src/lib/dashboardStats.ts";
-import { reasonAllows, reasonNote } from "../../../frontend/src/lib/reasons.ts";
+import { reasonAllows, reasonNote, storedNote } from "../../../frontend/src/lib/reasons.ts";
 import { parseCsv, toCsv } from "../../../frontend/src/lib/csv.ts";
 import { nextUncounted } from "../../../frontend/src/screens/stock/count.ts";
 
@@ -64,8 +64,17 @@ describe("reasons", () => {
     assert.equal(reasonNote("Damaged", "remove", 1), "Damaged: 1");
     assert.equal(reasonNote("Received", "add", 12), "Received 12");
     assert.equal(reasonNote("Count fix", "add", 3), "Count fix");
-    assert.equal(reasonNote(null, "remove", 4), "Used 4");
+    assert.equal(reasonNote(null, "remove", 4), "Sold 4");
     assert.equal(reasonNote(null, "add", 4), "Received 4");
+  });
+
+  test("a queued change keeps the word it was saved with", () => {
+    assert.equal(storedNote("Used", -5), "Used 5");
+    assert.equal(storedNote("", -5), "Sold 5");
+    assert.equal(storedNote("", 5), "Received 5");
+    assert.equal(storedNote("Undo", 5), "Undo");
+    assert.equal(storedNote("Waste", -2), "Waste: 2");
+    assert.equal(storedNote("Count fix", -2), "Count fix");
   });
 });
 

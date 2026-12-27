@@ -3,7 +3,7 @@ import { adjustStock, ApiError, type InventoryItem } from "@/api";
 import { isNativeApp } from "@/native-app";
 import { errorText, isNetworkError } from "@/lib/errors";
 import { createOutbox, UnreadableListError, type SendResult, type StockChange } from "@/lib/outbox";
-import { reasonNote, type Reason } from "@/lib/reasons";
+import { storedNote } from "@/lib/reasons";
 import { getUserEmail } from "@/session";
 
 type OutboxEvents = {
@@ -29,8 +29,7 @@ export function keepOutbox(writer: (json: string) => Promise<void>): void {
 }
 
 export function changeNote({ reason, delta }: Pick<StockChange, "reason" | "delta">): string {
-  if (reason === "Undo") return reason;
-  return reasonNote((reason || null) as Reason | null, delta > 0 ? "add" : "remove", Math.abs(delta));
+  return storedNote(reason, delta);
 }
 
 const SERVER_WITHOUT_DELTA = 428;

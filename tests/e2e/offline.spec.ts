@@ -68,6 +68,20 @@ test('stock changes made offline survive a restart and are sent once when the si
   await expect.poll(() => sent.length, { timeout: 10000 }).toBe(2)
 })
 
+test('Today opened offline shows its numbers and headline without waiting for activity', async ({ authenticatedPage: page }) => {
+  await page.route('**/proxy/items', (route) =>
+    route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: [{ itemID: 'a', name: 'Milo', quantity: 50, lowStockThreshold: 5, version: 1 }] }))
+  await page.goto('/today')
+  await expect(page.locator('#today-status')).toHaveText('All stocked', { timeout: 20000 })
+  await page.waitForTimeout(500)
+  await goOffline(page)
+  await page.route('**/proxy/transactions', () => new Promise<void>(() => {}))
+  await page.reload()
+  await expect(page.locator('#stat-total')).toHaveText('1', { timeout: 20000 })
+  await expect(page.locator('#today-status')).toHaveText('All stocked', { timeout: 1500 })
+  await expect(banner(page)).toBeVisible()
+})
+
 test('a change the server refuses is listed until the user discards it', async ({ authenticatedPage: page }) => {
   await openStock(page)
   await page.route('**/items/*', (route) =>
@@ -85,7 +99,7 @@ test('a change the server refuses is listed until the user discards it', async (
   await page.getByRole('button', { name: 'Discard' }).click()
   await expect(page.getByText('1 change needs attention')).toHaveCount(0)
   await expect(page.locator('#main :focus')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByText('1 change needs attention')).toBeVisible()
 })
 
@@ -108,7 +122,7 @@ for (const width of [390, 1280]) {
     await expect(list).toHaveCount(2)
     await list.first().getByRole('button', { name: 'Discard' }).click()
     await expect(list).toHaveCount(1)
-    await page.getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
+    await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 })
     await expect(list).toHaveCount(2)
   })
 }
@@ -148,7 +162,7 @@ test('a change whose answer got lost is saved once, and undo takes it back', asy
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(banner(page)).toHaveCount(0, { timeout: 15000 })
   await expect(page.locator('#item-quantity')).toHaveText(String(before + 1))
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.locator('#item-quantity')).toHaveText(String(before))
   await page.waitForResponse((response) => response.request().method() === 'PUT')
   await page.reload()

@@ -4,6 +4,7 @@ import { CaretRightIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import type { InventoryItem } from "@/api";
 import { SHEET_LINK_STATE } from "@/app/use-sheet-params";
 import { LevelGauge } from "@/components/charts/level-gauge";
+import { RollingNumber } from "@/components/rolling-number";
 import { ExpiryBadge, LEVEL_LABEL, StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,12 +15,13 @@ import { expiryOf, quantityOf, stockLevelOf, thresholdOf } from "@/lib/dashboard
 import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { countedValue, type Counts } from "./count";
-import type { StockGroup } from "./stock-view";
+import type { Grouping, StockGroup } from "./stock-view";
 
 type ItemHref = (itemID: string) => { pathname: string; search: string };
 
 type StockTableProps = {
   groups: readonly StockGroup[];
+  grouping: Grouping;
   collapsed: ReadonlySet<string>;
   onToggleGroup: (key: string) => void;
   selected: ReadonlySet<string>;
@@ -45,11 +47,12 @@ const STRIPE: Record<ReturnType<typeof stockLevelOf>, string> = {
   ok: "border-l-transparent",
 };
 
-const HEAD = "h-10 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground";
+const HEAD = "h-10 px-3 max-md:h-auto max-md:py-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground";
 const CELL = "px-3 py-3 align-middle";
 
 export function StockTable({
   groups,
+  grouping,
   collapsed,
   onToggleGroup,
   selected,
@@ -74,7 +77,7 @@ export function StockTable({
   return (
     // overflow-clip, not hidden: hidden would make this the scroll box and break the sticky group headers.
     <div className="overflow-clip rounded-3xl border border-border bg-card">
-      <table id="inventory-table" className="w-full border-collapse text-sm">
+      <table id="inventory-table" className="w-full border-collapse text-sm max-md:block">
         <StockHead
           counting={counting}
           checkCol={checkCol}
@@ -86,13 +89,14 @@ export function StockTable({
         {groups.map((group) => {
           const open = counting || !collapsed.has(group.key);
           return (
-            <tbody key={group.key} className="border-b border-border last:border-b-0">
+            <tbody key={group.key} className="border-b border-border last:border-b-0 max-md:block">
               <GroupHeader group={group} open={open} counting={counting} onToggle={onToggleGroup} />
               {open
                 ? group.items.map((item) => (
                     <StockRow
                       key={item.itemID ?? item.name}
                       item={item}
+                      byCategory={grouping === "category"}
                       selected={Boolean(item.itemID && selected.has(item.itemID))}
                       onSelect={onSelect}
                       counting={counting}
@@ -128,8 +132,8 @@ type StockHeadProps = {
 
 function StockHead({ counting, checkCol, allSelected, someSelected, visibleIDs, onSelect }: StockHeadProps) {
   return (
-    <thead className="border-b border-border">
-      <tr>
+    <thead className="border-b border-border max-md:block">
+      <tr className="max-md:flex">
         <th className={cn(HEAD, counting ? "w-2 p-0" : "w-11 pr-0 pl-4", checkCol)}>
           {counting ? (
             <span className="sr-only">Row</span>
@@ -164,11 +168,11 @@ type GroupHeaderProps = { group: StockGroup; open: boolean; counting: boolean; o
 
 function GroupHeader({ group, open, counting, onToggle }: GroupHeaderProps) {
   return (
-    <tr>
+    <tr className="max-md:contents">
       <th
         scope="rowgroup"
         colSpan={COLUMNS}
-        className="sticky top-[calc(7.25rem+env(safe-area-inset-top))] z-10 bg-card p-0 text-left md:top-13 touch:md:top-15"
+        className="sticky max-md:block top-[calc(7.25rem+env(safe-area-inset-top))] max-md:@max-[17rem]:top-[calc(3.5rem+env(safe-area-inset-top))] z-10 bg-card p-0 text-left md:top-13 touch:md:top-15"
       >
         <button
           type="button"
@@ -198,6 +202,7 @@ function GroupHeader({ group, open, counting, onToggle }: GroupHeaderProps) {
 
 type StockRowProps = {
   item: InventoryItem;
+  byCategory: boolean;
   selected: boolean;
   onSelect: (itemIDs: readonly string[], checked: boolean) => void;
   counting: boolean;
@@ -231,7 +236,7 @@ export function Variance({ expected, counted }: { expected: number; counted: num
 }
 
 function StockRow(props: StockRowProps) {
-  const { item, selected, onSelect, counting, counted, onCount, itemHref, checkCol, stepper, shown, onStep, selectMode } = props;
+  const { item, byCategory, selected, onSelect, counting, counted, onCount, itemHref, checkCol, stepper, shown, onStep, selectMode } = props;
   const id = item.itemID ?? "";
   const name = item.name || "Untitled item";
   const quantity = quantityOf(item);
@@ -255,7 +260,7 @@ function StockRow(props: StockRowProps) {
       {...press}
       onClickCapture={onClickCapture}
       className={cn(
-        "border-t border-border/70 transition-colors [-webkit-touch-callout:none] touch:select-none",
+        "border-t border-border/70 transition-colors max-md:flex max-md:flex-wrap max-md:items-center [-webkit-touch-callout:none] touch:select-none",
         !counting && ["border-l-4 md:border-l-0", STRIPE[level]],
         selected ? "bg-primary/6" : "hover:bg-muted/40",
       )}
@@ -270,26 +275,8 @@ function StockRow(props: StockRowProps) {
           />
         )}
       </td>
-      {/* max-w-0 lets the name column take the remaining width and truncate (auto table layout). */}
-      <td className={cn(CELL, "max-w-0")}>
-        <Link
-          to={itemHref(id)} state={SHEET_LINK_STATE}
-          className="block truncate rounded-sm font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          {name}
-        </Link>
-        <span className="block truncate text-xs text-muted-foreground">
-          {item.category || "Uncategorized"}
-          {counting ? <span className="sm:hidden"> · expected {quantity}</span> : null}
-          {!counting && level !== "ok" ? (
-            <span className={cn("font-medium md:hidden", level === "out" ? "text-destructive" : "text-warning")}>
-              {" · "}
-              {LEVEL_LABEL[level]}
-            </span>
-          ) : null}
-        </span>
-      </td>
-      <td className={cn(CELL, "text-right", counting ? "hidden sm:table-cell" : "pr-4")}>
+      <NameCell item={item} byCategory={byCategory} counting={counting} href={itemHref(id)} />
+      <td className={cn(CELL, "text-right", counting ? "hidden sm:table-cell" : "pr-4 max-md:ml-auto")}>
         {counting ? (
           <span className="font-semibold tabular-nums">{quantity}</span>
         ) : (
@@ -327,6 +314,32 @@ function StockRow(props: StockRowProps) {
   );
 }
 
+type NameCellProps = { item: InventoryItem; byCategory: boolean; counting: boolean; href: ReturnType<ItemHref> };
+
+function NameCell({ item, byCategory, counting, href }: NameCellProps) {
+  const level = stockLevelOf(item);
+  return (
+    <td className={cn(CELL, "max-md:min-w-0 max-md:flex-[1_1_9ch] md:max-w-0")}>
+      <Link
+        to={href} state={SHEET_LINK_STATE}
+        className="block rounded-sm font-medium outline-none max-md:wrap-anywhere md:truncate hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {item.name || "Untitled item"}
+      </Link>
+      <span className="block text-xs text-muted-foreground max-md:wrap-anywhere md:truncate">
+        <span className={cn(byCategory && "max-md:hidden")}>{item.category || "Uncategorized"}</span>
+        {counting ? <span className="sm:hidden"> · expected {quantityOf(item)}</span> : null}
+        {!counting && level !== "ok" ? (
+          <span className={cn("font-medium md:hidden", level === "out" ? "text-destructive" : "text-warning")}>
+            {byCategory ? null : " · "}
+            {LEVEL_LABEL[level]}
+          </span>
+        ) : null}
+      </span>
+    </td>
+  );
+}
+
 /** Blank while counting; the date plus a red/amber badge when it is past or close. */
 function ExpiryCell({ item, counting }: { item: InventoryItem; counting: boolean }) {
   const expiry = expiryOf(item);
@@ -360,6 +373,7 @@ function QuantityStepper({ item, name, shown, stepper, onStep, href }: QuantityS
           type="button"
           variant="outline"
           size="icon-sm"
+          className="touch:min-w-[44px]"
           aria-label={`Sold one ${name}`}
           disabled={shown <= 0}
           onClick={() => onStep(item, -1)}
@@ -372,13 +386,14 @@ function QuantityStepper({ item, name, shown, stepper, onStep, href }: QuantityS
         aria-label={`${name}: ${shown} on hand. Open item`}
         className="inline-flex h-8 min-w-10 touch:min-h-11 items-center justify-center rounded-xl px-2 text-base font-semibold tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {shown}
+        <RollingNumber value={shown} />
       </Link>
       {stepper ? (
         <Button
           type="button"
           variant="outline"
           size="icon-sm"
+          className="touch:min-w-[44px]"
           aria-label={`Received one ${name}`}
           onClick={() => onStep(item, 1)}
         >

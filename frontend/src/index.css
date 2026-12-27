@@ -367,6 +367,12 @@ body:has([data-floating-bar]) [data-sonner-toaster][data-y-position="bottom"] {
   bottom: 6rem !important;
 }
 
+[data-sonner-toast] [data-button] {
+  @variant touch {
+    min-height: 2.75rem;
+  }
+}
+
 @media (max-width: 767px) {
   [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(5rem + env(safe-area-inset-bottom)) !important;

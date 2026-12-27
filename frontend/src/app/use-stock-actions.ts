@@ -38,6 +38,8 @@ type QuantityOptions = {
 /** Undo toasts stay longer than Sonner's 4s default so there is time to react; bulk ones longer still. */
 const UNDO_TOAST_MS = 10_000;
 const BULK_UNDO_TOAST_MS = 15_000;
+export const ADDED_MS = 700;
+const SHEET_CLOSE_MS = 300;
 
 /** Someone else got there first: 410 on delete, 409 on restore. Not an error, just stale data. */
 function isGone(result: PromiseSettledResult<unknown> | undefined, status: number): boolean {
@@ -248,7 +250,7 @@ export function useStockActions() {
         if (created) upsertItem(created);
         else void reloadItems();
         invalidateTransactions();
-        toast.success(`Added ${fields.name || "item"}`);
+        setTimeout(() => toast.success(`Added ${fields.name || "item"}`), ADDED_MS + SHEET_CLOSE_MS);
         return created;
       } catch (err: unknown) {
         toast.error("Couldn't add the item", { description: errorText(err, "Try again.") });

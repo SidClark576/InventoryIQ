@@ -252,7 +252,7 @@ export function LoginScreen({ preloadHome }: { preloadHome: () => Promise<unknow
   const title = tab === "login" ? "Welcome back" : "Create account";
   const subtitle =
     tab === "login"
-      ? "Manage your inventory with precision"
+      ? "Know what's in your store"
       : "Start managing your inventory today";
 
   if (opening) return <BrandScreen text="Opening your store…" />;

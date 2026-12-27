@@ -40,6 +40,7 @@ export type InventoryStore = {
   transactions: Transaction[];
   txStatus: LoadStatus;
   txError: string | null;
+  txReady: boolean;
   /** Loads GET /transactions once; `force` refetches. */
   loadTransactions: (force?: boolean) => Promise<void>;
   /** Refetches transactions only if a screen already asked for them. */
@@ -109,6 +110,7 @@ export function InventoryProvider({
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [txStatus, setTxStatus] = useState<LoadStatus>("idle");
   const [txError, setTxError] = useState<string | null>(null);
+  const [txReady, setTxReady] = useState(false);
   const [serverCategories, setServerCategories] = useState<string[]>([]);
   const itemsRef = useRef<InventoryItem[]>([]);
   const itemsGen = useRef(0);
@@ -227,6 +229,7 @@ export function InventoryProvider({
       const rows = parseTransactions(await getTransactions());
       if (gen !== txGen.current) return;
       setTransactions(rows);
+      setTxReady(true);
       setTxStatus("ready");
     } catch (err: unknown) {
       if (gen !== txGen.current) return;
@@ -260,6 +263,7 @@ export function InventoryProvider({
       itemsRef.current = [];
       setItems([]);
       setTransactions([]);
+      setTxReady(false);
       setServerCategories([]);
       loadedOrg.current = null;
       setStockAt(null);
@@ -408,6 +412,7 @@ export function InventoryProvider({
       transactions,
       txStatus,
       txError,
+      txReady,
       loadTransactions,
       invalidateTransactions,
       categories,
@@ -431,6 +436,7 @@ export function InventoryProvider({
       transactions,
       txStatus,
       txError,
+      txReady,
       loadTransactions,
       invalidateTransactions,
       categories,
