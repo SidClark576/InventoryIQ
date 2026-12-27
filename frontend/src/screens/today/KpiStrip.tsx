@@ -17,9 +17,9 @@ const TONE: Record<NonNullable<Kpi["tone"]>, string> = {
 
 export function KpiStrip({ kpis, loading }: { kpis: readonly Kpi[]; loading: boolean }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,40%),1fr))] overflow-hidden rounded-3xl border border-border bg-card sm:grid-cols-4">
+    <ul className="flex flex-wrap overflow-hidden rounded-3xl border border-border bg-card">
       {kpis.map((kpi) => (
-        <li key={kpi.id} className="-mt-px -ml-px border-t border-l border-border">
+        <li key={kpi.id} className="-mt-px -ml-px flex-[1_1_40%] border-t border-l border-border sm:flex-[1_1_20%]">
           <Link
             to={kpi.to}
             className="flex h-full flex-col gap-1 px-5 py-4 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"

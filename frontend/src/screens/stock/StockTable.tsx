@@ -319,7 +319,7 @@ type NameCellProps = { item: InventoryItem; byCategory: boolean; counting: boole
 function NameCell({ item, byCategory, counting, href }: NameCellProps) {
   const level = stockLevelOf(item);
   return (
-    <td className={cn(CELL, "max-md:min-w-0 max-md:flex-[1_1_7rem] md:max-w-0")}>
+    <td className={cn(CELL, "max-md:min-w-0 max-md:flex-[1_1_9ch] md:max-w-0")}>
       <Link
         to={href} state={SHEET_LINK_STATE}
         className="block rounded-sm font-medium outline-none max-md:wrap-anywhere md:truncate hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"

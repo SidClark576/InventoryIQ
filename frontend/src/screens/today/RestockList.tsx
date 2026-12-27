@@ -35,7 +35,7 @@ export function RestockList({ queue, onReceive }: RestockListProps) {
           const id = item.itemID ?? "";
           return (
             <li key={id || item.name} className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:flex-nowrap sm:gap-4">
-              <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-[12px] sm:gap-4">
+              <div className="flex min-w-0 flex-[1_1_10ch] items-center gap-[12px] sm:gap-4">
                 <span
                   aria-hidden
                   className={cn("h-9 w-1 shrink-0 rounded-full", level === "out" ? "bg-destructive" : "bg-warning")}

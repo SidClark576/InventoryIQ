@@ -74,6 +74,12 @@ const settled = (page: Page) =>
   page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
 
 const bigText = (page: Page) => page.addStyleTag({ content: 'html{font-size:200%}' })
+/** Android's font size setting: the text grows, but rem spacing and container sizes do not. */
+const phoneText = (page: Page, scale: number) =>
+  page.evaluate((times) => {
+    const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const)
+    for (const [el, size] of sizes) el.style.setProperty('font-size', `${size * times}px`, 'important')
+  }, scale)
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const boxes = [...document.querySelectorAll('[role="dialog"], [role="dialog"] *')].filter((el) => getComputedStyle(el).overflowY === 'auto')
@@ -81,6 +87,18 @@ const sideways = (page: Page) =>
   })
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const rowOf = (page: Page, name: string) => page.locator('#inventory-table tr[data-item-id]', { hasText: name })
+
+const splitWords = (target: Locator) =>
+  target.evaluateAll((links) =>
+    links.flatMap((link) => {
+      const node = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode()!
+      return [...node.textContent!.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+        const range = document.createRange()
+        range.setStart(node, index)
+        range.setEnd(node, index + word.length)
+        return range.getClientRects().length > 1 ? [word] : []
+      })
+    }))
 
 async function clipped(target: Locator): Promise<string[]> {
   await expect(target.first()).toBeVisible()
@@ -236,6 +254,24 @@ test('a stuck group header sits below the search bar at normal text', async ({ p
     await expect(page.locator('#inv-search')).toBeInViewport({ ratio: 1 })
   }
 })
+
+for (const scale of [1.3, 2]) {
+  test(`Android font size at ${scale * 100}% cuts no amount and splits no word at 360px`, async ({ page }) => {
+    await logIn(page, store.email)
+    await open(page, '/today')
+    await expect(page.locator('#restock-list > li')).toHaveCount(3)
+    await phoneText(page, scale)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    expect(await clipped(page.locator('#stat-total span, #stat-low span, #stat-out span, #stat-value span'))).toEqual([])
+    expect(await splitWords(page.locator('#restock-list a').filter({ hasText: /./ }))).toEqual([])
+
+    await open(page, '/stock')
+    await expect(rowOf(page, 'Argentina Corned Beef 150g')).toHaveCount(1)
+    await phoneText(page, scale)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    expect(await splitWords(page.locator('#inventory-table tr[data-item-id] td:nth-child(2) a'))).toEqual([])
+  })
+}
 
 test('tab labels, Undo and the main buttons are big enough on a phone', async ({ page }) => {
   await logIn(page, store.email)
