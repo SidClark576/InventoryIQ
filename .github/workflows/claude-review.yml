@@ -34,7 +34,7 @@ jobs:
           if grep -qE '^(lambda|scripts)/' <<<"$files"; then lenses="$lenses, DynamoDB data access"; fi
           if grep -q '^frontend/' <<<"$files"; then lenses="$lenses, UI/UX"; fi
           echo "lenses=$lenses" >> "$GITHUB_OUTPUT"
-      - uses: anthropics/claude-code-action@16f9f71ab9c490faf367f94dd294897edc25be33 # v1.0.261
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
