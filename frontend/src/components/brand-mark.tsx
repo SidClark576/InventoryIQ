@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 // Logo B "Stocked": a P of 9 rounded boxes on a 3x4 grid (docs/brand/b-symbol.svg), bottom shelf first.
 // index.html has the same boxes for the first paint.
-const CELLS = [
+export const CELLS = [
   [48, 188],
   [48, 132], [104, 132], [160, 132],
   [48, 76], [160, 76],

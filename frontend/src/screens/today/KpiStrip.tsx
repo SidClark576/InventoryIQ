@@ -17,17 +17,9 @@ const TONE: Record<NonNullable<Kpi["tone"]>, string> = {
 
 export function KpiStrip({ kpis, loading }: { kpis: readonly Kpi[]; loading: boolean }) {
   return (
-    <ul className="grid grid-cols-2 overflow-hidden rounded-3xl border border-border bg-card sm:grid-cols-4">
-      {kpis.map((kpi, index) => (
-        <li
-          key={kpi.id}
-          className={cn(
-            "border-border",
-            index % 2 === 1 && "border-l",
-            index >= 2 && "border-t sm:border-t-0",
-            index === 2 && "sm:border-l",
-          )}
-        >
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(max(8.5rem,40%),1fr))] overflow-hidden rounded-3xl border border-border bg-card sm:grid-cols-4">
+      {kpis.map((kpi) => (
+        <li key={kpi.id} className="-mt-px -ml-px border-t border-l border-border">
           <Link
             to={kpi.to}
             className="flex h-full flex-col gap-1 px-5 py-4 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"

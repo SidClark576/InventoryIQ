@@ -201,7 +201,7 @@ export function TeamScreen() {
           <UsersThreeIcon className="size-8 text-muted-foreground" />
           <p className="font-medium">Team features aren't available here yet</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            This workspace runs without organizations, so there is no one to invite. Stock and activity work as usual.
+            This store runs without a team, so there is no one to invite. Stock and activity work as usual.
           </p>
         </div>
       </div>
@@ -212,7 +212,7 @@ export function TeamScreen() {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <PageHeader
         title="Team"
-        description={storeName || "Who can see and change this organization's stock."}
+        description={storeName || "Who can see and change this store's stock."}
         actions={
           <Button type="button" variant="outline" disabled={loading} onClick={() => setReloadToken((token) => token + 1)}>
             <ArrowClockwiseIcon />

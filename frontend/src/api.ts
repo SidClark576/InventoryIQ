@@ -490,14 +490,14 @@ async function orgJson<T = Record<string, unknown>>(
 }
 
 export async function getOrgs(): Promise<OrgsResponse> {
-  return orgJson<OrgsResponse>(`${CONFIG.API_ENDPOINT}/orgs`, {}, 'Failed to load organizations');
+  return orgJson<OrgsResponse>(`${CONFIG.API_ENDPOINT}/orgs`, {}, 'Failed to load stores');
 }
 
 export async function switchOrg(orgID: string): Promise<OrgSwitchResponse> {
   const data = await orgJson<Record<string, unknown>>(
     `${CONFIG.API_ENDPOINT}/orgs/${encodeURIComponent(orgID)}/switch`,
     { method: 'POST' },
-    'Failed to switch organization',
+    'Failed to switch store',
   );
   const org = parseOrg(orgID, data);
   setCurrentOrg(orgID);

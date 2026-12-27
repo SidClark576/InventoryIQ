@@ -62,7 +62,7 @@ export function StockToolbar({
 }: StockToolbarProps) {
   return (
     // One sticky row: below the phone top bar (3.5rem) under md, at the page top from md.
-    <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 -my-2 flex items-center gap-2 bg-background px-4 py-2 md:top-0 md:mx-0 md:px-0">
+    <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 -my-2 flex items-center gap-2 max-md:@max-[17rem]:static max-md:@max-[17rem]:flex-wrap bg-background px-4 py-2 md:top-0 md:mx-0 md:px-0">
       <SearchField query={query} onQuery={onQuery} />
       <div className="flex items-center gap-2 md:ml-auto">
         <ToggleGroup
@@ -162,7 +162,7 @@ export function StockToolbar({
 function SearchField({ query, onQuery }: { query: string; onQuery: (value: string) => void }) {
   const [search, setSearch] = useDebouncedInput(query, onQuery);
   return (
-    <div className="relative min-w-0 flex-1 md:max-w-sm">
+    <div className="relative min-w-0 flex-[1_1_8rem] md:max-w-sm">
       <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         id="inv-search"

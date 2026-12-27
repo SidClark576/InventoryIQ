@@ -34,7 +34,6 @@ type AccountMenuProps = {
   onDeleteAccount: () => void;
   /** Sidebar trigger fills the width and opens upward. */
   variant?: "header" | "sidebar";
-  /** Organization choices, shown in the menu where the sidebar switcher is hidden. */
   orgPicker?: OrgPicker;
 };
 
@@ -70,7 +69,7 @@ export function AccountActions({
       <p className="truncate px-1 text-sm text-muted-foreground">{email || "Signed in"}</p>
       {orgPicker && orgPicker.orgs.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <p className="px-1 text-xs text-muted-foreground">Organization</p>
+          <p className="px-1 text-xs text-muted-foreground">Store</p>
           {orgPicker.orgs.map((org) => (
             <Button
               key={org.orgID}
@@ -181,7 +180,7 @@ export function AccountMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Organization</DropdownMenuLabel>
+              <DropdownMenuLabel>Store</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={orgPicker.current}
                 onValueChange={(next) => {

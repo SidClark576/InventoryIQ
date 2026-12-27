@@ -60,7 +60,7 @@ export function ItemSheetHost() {
     <SheetHeader className="pr-14">
       <SheetTitle>Item not found</SheetTitle>
       <SheetDescription>
-        It may have been deleted, or it belongs to another organization.
+        It may have been deleted, or it belongs to another store.
       </SheetDescription>
       <Button type="button" variant="outline" className="mt-4 self-start" onClick={close}>
         Close

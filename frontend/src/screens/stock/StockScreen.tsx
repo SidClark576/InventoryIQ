@@ -40,7 +40,7 @@ type DialogName = "scan" | "categories" | "import" | "review" | "stop-count" | "
 
 function AddItemButton({ onClick, counting, offline }: { onClick: () => void; counting: boolean; offline: boolean }) {
   return (
-    <Button id="btn-add-new" type="button" onClick={onClick} disabled={counting || offline}>
+    <Button id="btn-add-new" type="button" className="touch:min-h-12" onClick={onClick} disabled={counting || offline}>
       <PlusIcon />
       Add item
     </Button>
@@ -204,7 +204,7 @@ export function StockScreen() {
 
   return (
     <>
-      <div data-inventory-ui className="flex flex-col gap-5">
+      <div data-inventory-ui className="@container flex flex-col gap-5">
         <PageHeader
           title="Stock"
           description={counting ? "Count each shelf and type what you see. Blank means not counted." : undefined}
@@ -281,6 +281,7 @@ export function StockScreen() {
         ) : (
           <StockTable
             groups={groups}
+            grouping={view.grouping}
             collapsed={collapsed}
             onToggleGroup={toggleGroup}
             selected={selected}
@@ -296,7 +297,9 @@ export function StockScreen() {
         )}
 
         {counting || selectedItems.length > 0 ? <div aria-hidden className="h-16" /> : null}
+      </div>
 
+      <div data-inventory-ui>
         {counting ? (
           <CountBar
             counted={countSummary.counted}

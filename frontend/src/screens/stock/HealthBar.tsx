@@ -34,7 +34,7 @@ function LegendButton({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 touch:min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-sm sm:gap-2 sm:px-3 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "inline-flex h-8 shrink-0 touch:min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-sm sm:gap-2 sm:px-3 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
         pressed
           ? "border-foreground/80 bg-foreground text-background"
           : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -65,7 +65,7 @@ export function HealthBar({ counts, total, value, status, onStatus }: HealthBarP
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-0.5 sm:gap-1">
+        <div role="group" aria-label="Filter by status" className="flex items-center gap-0.5 whitespace-nowrap max-md:-mx-4 max-md:-my-1 max-md:flex-1 max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:px-4 max-md:py-1 sm:gap-1 md:flex-wrap">
           <LegendButton pressed={status === "all"} onClick={() => onStatus("all")}>
             All <b className="font-semibold tabular-nums">{total}</b>
           </LegendButton>
@@ -83,7 +83,7 @@ export function HealthBar({ counts, total, value, status, onStatus }: HealthBarP
             </LegendButton>
           ))}
         </div>
-        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{formatMoney(value)} on hand</span>
+        <span className="ml-auto hidden text-sm text-muted-foreground tabular-nums md:inline">{formatMoney(value)} on hand</span>
       </div>
     </section>
   );
